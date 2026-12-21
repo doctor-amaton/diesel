@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace diesel {
@@ -68,6 +69,12 @@ public:
     void set_transform(const SkMatrix& transform) { transform_ = transform; }
     const SkMatrix& transform() const { return transform_; }
 
+    // D2c (compositor): a per-layer SkSL shader source. Effects are DATA —
+    // an editable, hot-reloadable string the compositor compiles at draw time
+    // (SkRuntimeEffect) and binds as the paint shader. Empty = flat color fill.
+    void set_effect(const std::string& sksl) { effect_ = sksl; }
+    const std::string& effect() const { return effect_; }
+
     /// Escape hatch to the underlying Yoga node (for the compositor and
     /// advanced layout). Encapsulation may tighten in a later rung.
     YGNodeRef yoga_node() const { return node_; }
@@ -79,6 +86,7 @@ private:
     float z_{0.0f};
     uint32_t color_{0xFFFFFFFFu}; // opaque white until a paint is set
     SkMatrix transform_;          // identity until a transform is set
+    std::string effect_;          // empty SkSL = no runtime effect
 };
 
 } // namespace diesel

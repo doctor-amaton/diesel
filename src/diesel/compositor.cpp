@@ -5,8 +5,11 @@
 #include "include/core/SkColor.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkRect.h"
+#include "include/core/SkString.h"
+#include "include/effects/SkRuntimeEffect.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <vector>
 
 namespace diesel {
@@ -38,6 +41,21 @@ void draw_layer(const Component& component, SkCanvas& canvas) {
     SkPaint paint;
     paint.setColor(SkColorSetARGB((argb >> 24) & 0xFF, (argb >> 16) & 0xFF,
                                   (argb >> 8) & 0xFF, argb & 0xFF));
+
+    // D2c: if the layer carries an SkSL effect, compile it at runtime and bind
+    // it as the paint shader — effects are data, not baked C++. (Compiled
+    // per-draw for D2c; caching lands when a frame loop demands it.)
+    if (!component.effect().empty()) {
+        const auto result =
+            SkRuntimeEffect::MakeForShader(SkString(component.effect().c_str()));
+        if (result.effect) {
+            paint.setShader(result.effect->makeShader(nullptr, nullptr, 0));
+        } else {
+            std::fprintf(stderr, "SkSL compile error: %s\n",
+                         result.errorText.c_str());
+        }
+    }
+
     canvas.drawRect(rect, paint);
 
     // Children sorted by z, back-to-front: higher z on top. Document order is
