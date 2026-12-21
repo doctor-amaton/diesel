@@ -29,13 +29,14 @@
         "sharpyuv", "expat", "fontconfig",
         "brotlidec", "brotlicommon", "brotlienc", "bz2", "z", "uuid"
       ]
-    }
+    },
+    "wayland-client": "*"
   },
   "targets": {
     "diesel": {
       "type": "lib",
-      "src": ["src/diesel/*.cpp"],
-      "includeDirs": ["include", ".dependencies/installed/x64-linux/include/skia"],
+      "src": ["src/diesel/*.cpp", "src/diesel/wayland/xdg-shell.c"],
+      "includeDirs": ["include", ".dependencies/installed/x64-linux/include/skia", "src/diesel/wayland"],
       "publicIncludeDirs": ["include", ".dependencies/installed/x64-linux/include/skia"]
     },
     "test_d0_bootstrap": {
@@ -76,6 +77,11 @@
     "test_d3_injection": {
       "type": "test",
       "src": ["tests/test_d3_injection.cpp"],
+      "deps": ["diesel"]
+    },
+    "test_d4_window": {
+      "type": "test",
+      "src": ["tests/test_d4_window.cpp"],
       "deps": ["diesel"]
     }
   },

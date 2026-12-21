@@ -1,0 +1,59 @@
+#ifndef DIESEL_WAYLAND_WINDOW_HPP
+#define DIESEL_WAYLAND_WINDOW_HPP
+
+#include <diesel/window.hpp>
+
+#include <cstdint>
+
+namespace diesel {
+
+// Pimpl at namespace scope (not nested) so the Wayland protocol callbacks —
+// plain C functions that receive `void* data` — can legally name the type. A
+// private nested class would be inaccessible to them. Only a forward
+// declaration is exposed here; the full definition lives in the .cpp, so this
+// header stays free of wayland includes.
+struct WaylandWindowImpl;
+
+// D4: the hand-rolled Wayland window — diesel's first real display. Implements
+// the Window seam. Connects to a Wayland compositor, creates an xdg-toplevel
+// surface backed by a transparent ARGB8888 wl_shm buffer, MEASURES DPI from
+// wl_output (never hardcoded), and presents offscreen Skia-rendered pixels.
+//
+// All Wayland state hides behind the pimpl so this public header stays free of
+// wayland headers — consumers of diesel don't inherit the platform coupling.
+class WaylandWindow : public Window {
+public:
+    WaylandWindow();
+    ~WaylandWindow() override;
+
+    WaylandWindow(const WaylandWindow&) = delete;
+    WaylandWindow& operator=(const WaylandWindow&) = delete;
+
+    // Connect to the compositor and create the xdg-toplevel window. Returns
+    // false on failure (no compositor, or a required global is missing).
+    bool create(int width, int height);
+
+    // Present an RGBA pixel buffer (width*height*4 bytes, ARGB8888 premul —
+    // the compositor's offscreen surface read back). Uploads to a wl_shm
+    // buffer and commits it.
+    bool present(const uint8_t* pixels, int width, int height);
+
+    // Drain pending Wayland events (surface configure, wm_base ping) so the
+    // surface goes live. Call after create/present and each frame.
+    void dispatch();
+
+    // DPI measured from wl_output's physical size (mm) and current mode (px).
+    // 0 if the compositor did not report a physical size.
+    float dpi() const;
+
+    // The wl_shm buffer format in use. WL_SHM_FORMAT_ARGB8888 carries
+    // per-pixel alpha — the transparency contract, asserted not assumed.
+    uint32_t buffer_format() const;
+
+private:
+    WaylandWindowImpl* impl_;
+};
+
+} // namespace diesel
+
+#endif // DIESEL_WAYLAND_WINDOW_HPP

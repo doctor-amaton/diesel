@@ -1,0 +1,86 @@
+// D4 — the first real display: a hand-rolled Wayland window presents the
+// compositor's offscreen buffer. Transparency is ASSERTED, not assumed: the
+// layer is semi-transparent (alpha 0x80), the buffer format is ARGB8888
+// (per-pixel alpha), and DPI is MEASURED from wl_output, never hardcoded.
+//
+// This is a platform test: it needs a live Wayland compositor. When
+// WAYLAND_DISPLAY is unset (headless CI) it skips honestly rather than
+// false-failing; when a compositor is present it asserts for real.
+//
+// RED first: diesel/wayland_window.hpp does not exist.
+#include <diesel/component.hpp>
+#include <diesel/compositor.hpp>
+#include <diesel/wayland_window.hpp>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkImageInfo.h"
+#include "include/core/SkSurface.h"
+
+#include <wayland-client.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <memory>
+#include <vector>
+
+int main() {
+    if (std::getenv("WAYLAND_DISPLAY") == nullptr) {
+        std::printf("test_d4_window: SKIP (no Wayland compositor on "
+                    "WAYLAND_DISPLAY)\n");
+        return 0;
+    }
+
+    int failures = 0;
+
+    // A semi-transparent red layer (alpha 0x80) rendered offscreen through the
+    // compositor — the buffer the window will present.
+    auto root = std::make_shared<diesel::Component>();
+    root->set_color(0x80FF0000u); // semi-transparent red
+    root->set_width(64.0f);
+    root->set_height(64.0f);
+    root->layout(64.0f, 64.0f);
+
+    const auto info = SkImageInfo::MakeN32Premul(64, 64);
+    auto surface = SkSurfaces::Raster(info);
+    if (!surface) {
+        std::fprintf(stderr, "FAIL: could not create Skia raster surface\n");
+        return 1;
+    }
+    surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+    diesel::Compositor compositor;
+    compositor.render(*root, *surface->getCanvas());
+
+    std::vector<uint8_t> pixels(static_cast<size_t>(64) * 64 * 4);
+    surface->readPixels(info, pixels.data(), 64 * 4, 0, 0);
+
+    // Create the window and present the offscreen buffer.
+    diesel::WaylandWindow window;
+    if (!window.create(64, 64)) {
+        std::fprintf(stderr, "FAIL: could not create the Wayland window\n");
+        return 1;
+    }
+    if (!window.present(pixels.data(), 64, 64)) {
+        std::fprintf(stderr, "FAIL: could not present the offscreen buffer\n");
+        return 1;
+    }
+    window.dispatch(); // drain configure/ping so the surface is live
+
+    // Transparency ASSERTED: the buffer carries per-pixel alpha (ARGB8888).
+    if (window.buffer_format() != WL_SHM_FORMAT_ARGB8888) {
+        std::fprintf(stderr, "FAIL: buffer format is not ARGB8888 "
+                             "(transparency not asserted)\n");
+        ++failures;
+    }
+    // DPI MEASURED from wl_output — must be a plausible positive number.
+    if (window.dpi() <= 0.0f) {
+        std::fprintf(stderr, "FAIL: DPI was not measured (<= 0)\n");
+        ++failures;
+    }
+
+    if (failures == 0) {
+        std::printf("test_d4_window: PASS (transparent window presented the "
+                    "offscreen buffer, DPI measured)\n");
+    }
+    return failures == 0 ? 0 : 1;
+}
