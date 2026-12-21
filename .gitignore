@@ -1,0 +1,16 @@
+# vcpm consumer-project outputs (never tracked)
+.build/
+.dependencies/
+.ninja_deps
+.ninja_log
+.ninja_lock
+.vcpmrc
+
+# Editor / OS temp files
+.opencode/
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+compile_commands.json

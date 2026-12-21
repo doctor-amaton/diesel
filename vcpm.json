@@ -1,0 +1,21 @@
+{
+  "name": "diesel",
+  "std": "c++20",
+  "warnings": true,
+  "targets": {
+    "diesel": {
+      "type": "lib",
+      "src": ["src/diesel/*.cpp"],
+      "includeDirs": ["include"],
+      "publicIncludeDirs": ["include"]
+    },
+    "test_d0_bootstrap": {
+      "type": "test",
+      "src": ["tests/test_d0_bootstrap.cpp"],
+      "deps": ["diesel"]
+    }
+  },
+  "scripts": {
+    "test": "fails=0; for t in .build/bin/test_*; do [ -x \"$t\" ] || continue; \"$t\" || fails=1; done; exit $fails"
+  }
+}
