@@ -13,8 +13,15 @@
 
 #include <cstdio>
 
-// Fake seams — concrete stand-ins until D4 builds real windowing.
-class FakeWindow : public diesel::Window {};
+// Fake seams — concrete stand-ins until D4 builds real windowing. The Window
+// seam grew its frame-loop contract (create/present/dispatch) in D4; the fake
+// satisfies it with no-ops so this injection test stays headless.
+class FakeWindow : public diesel::Window {
+public:
+    bool create(int, int) override { return true; }
+    bool present(const uint8_t*, int, int) override { return true; }
+    void dispatch() override {}
+};
 class FakeScheduler : public diesel::Scheduler {};
 
 class InjectedApp : public diesel::App {

@@ -4,12 +4,17 @@
 #include <diesel/scheduler.hpp>
 #include <diesel/window.hpp>
 
+#include <memory>
+
 namespace diesel {
 
 // Renderer is heavy (pulls in Skia via renderer.hpp); the App only ever holds
-// a pointer to it, so forward-declare rather than include. Window/Scheduler
-// arrive as thin seams via the includes above.
+// a pointer to it, so forward-declare rather than include. Component is held
+// by shared_ptr (the mounted view tree), so a forward declaration suffices in
+// the header; app.cpp includes component.hpp for the full type. Window and
+// Scheduler arrive as thin seams via the includes above.
 class Renderer;
+class Component;
 
 // D3: diesel::App — the renderer/window-agnostic app shell, the boilerplate
 // eater. A user derives from it, overrides the single mount_view() hook, and
@@ -26,14 +31,28 @@ public:
     // The one hook a user overrides: build/mount the view tree here.
     virtual void mount_view() = 0;
 
-    // Run the app. D3a (headless): no window/GPU/scheduler to set up — just
-    // mounts the view. Real setup + event loop land in later rungs.
+    // Run the app. Headless (no window): just mounts the view. With a window:
+    // mounts, creates the window, then drives the frame loop — layout,
+    // offscreen raster, present, event drain — paced and bounded by
+    // max_frames_ (-1 = run until the process ends).
     void run();
 
-    // Accessors. D3a (headless): null until D4 wires up a real window/renderer.
+    // Accessors. window()/renderer()/scheduler() are null in headless mode.
     Window* window() const { return window_; }
     Renderer* renderer() const { return renderer_; }
     Scheduler* scheduler() const { return scheduler_; }
+
+    /// The mounted view tree (populated by mount_view via the protected root_).
+    std::shared_ptr<Component> root() const { return root_; }
+
+    /// The content size the frame loop lays out, rasterizes, and presents at.
+    void set_content_size(int width, int height) {
+        content_width_ = width;
+        content_height_ = height;
+    }
+
+    /// Bound the frame loop to n frames (tests / headless CI). -1 = unlimited.
+    void set_max_frames(int n) { max_frames_ = n; }
 
 protected:
     // D3b: constructor injection. All three default to nullptr, so a headless
@@ -43,10 +62,22 @@ protected:
         Scheduler* scheduler = nullptr)
         : window_(window), renderer_(renderer), scheduler_(scheduler) {}
 
+    /// Render exactly one frame: lay out root_, rasterize it offscreen through
+    /// the renderer, present the pixels to the window, drain events. Returns
+    /// false if anything required is missing. The frame loop's unit of work.
+    bool render_frame();
+
+    /// The mounted view tree. mount_view() (the user's override) populates this;
+    /// the frame loop renders it.
+    std::shared_ptr<Component> root_;
+
 private:
     Window* window_ = nullptr;
     Renderer* renderer_ = nullptr;
     Scheduler* scheduler_ = nullptr;
+    int content_width_ = 0;
+    int content_height_ = 0;
+    int max_frames_ = -1; // -1 = unlimited (run until the process ends)
 };
 
 } // namespace diesel

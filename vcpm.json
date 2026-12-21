@@ -83,6 +83,16 @@
       "type": "test",
       "src": ["tests/test_d4_window.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_app": {
+      "type": "test",
+      "src": ["tests/test_d4_app.cpp"],
+      "deps": ["diesel"]
+    },
+    "test_d4_app_wayland": {
+      "type": "test",
+      "src": ["tests/test_d4_app_wayland.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

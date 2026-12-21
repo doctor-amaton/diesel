@@ -31,16 +31,16 @@ public:
 
     // Connect to the compositor and create the xdg-toplevel window. Returns
     // false on failure (no compositor, or a required global is missing).
-    bool create(int width, int height);
+    bool create(int width, int height) override;
 
     // Present an RGBA pixel buffer (width*height*4 bytes, ARGB8888 premul —
     // the compositor's offscreen surface read back). Uploads to a wl_shm
     // buffer and commits it.
-    bool present(const uint8_t* pixels, int width, int height);
+    bool present(const uint8_t* pixels, int width, int height) override;
 
     // Drain pending Wayland events (surface configure, wm_base ping) so the
     // surface goes live. Call after create/present and each frame.
-    void dispatch();
+    void dispatch() override;
 
     // DPI measured from wl_output's physical size (mm) and current mode (px).
     // 0 if the compositor did not report a physical size.
