@@ -52,6 +52,11 @@
       "type": "test",
       "src": ["tests/test_d1_skia.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d2_compositor": {
+      "type": "test",
+      "src": ["tests/test_d2_compositor.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

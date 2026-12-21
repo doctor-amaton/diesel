@@ -3,6 +3,7 @@
 
 #include <yoga/Yoga.h>
 
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -47,6 +48,19 @@ public:
         return children_;
     }
 
+    // D2 (compositor): z-order and per-layer paint (0xAARRGGBB). Both are
+    // compositor concerns stored on the component; z is NOT a Yoga concept
+    // (the compositor sorts by it), color is converted at draw time.
+    void set_z(float z) { z_ = z; }
+    float z() const { return z_; }
+
+    void set_color(uint32_t argb) { color_ = argb; }
+    uint32_t color() const { return color_; }
+
+    /// Take this component out of Yoga's flow and pin it at (x, y) — the
+    /// compositor's tool for overlapping layers.
+    void set_absolute_position(float x, float y);
+
     /// Escape hatch to the underlying Yoga node (for the compositor and
     /// advanced layout). Encapsulation may tighten in a later rung.
     YGNodeRef yoga_node() const { return node_; }
@@ -55,6 +69,8 @@ private:
     YGNodeRef node_;
     std::vector<std::shared_ptr<Component>> children_;
     std::weak_ptr<Component> parent_;
+    float z_{0.0f};
+    uint32_t color_{0xFFFFFFFFu}; // opaque white until a paint is set
 };
 
 } // namespace diesel

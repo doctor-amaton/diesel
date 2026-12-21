@@ -56,4 +56,10 @@ float Component::height() const {
     return YGNodeLayoutGetHeight(node_);
 }
 
+void Component::set_absolute_position(float x, float y) {
+    YGNodeStyleSetPositionType(node_, YGPositionTypeAbsolute);
+    YGNodeStyleSetPosition(node_, YGEdgeLeft, x);
+    YGNodeStyleSetPosition(node_, YGEdgeTop, y);
+}
+
 } // namespace diesel
