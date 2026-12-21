@@ -1,14 +1,15 @@
 #ifndef DIESEL_APP_HPP
 #define DIESEL_APP_HPP
 
+#include <diesel/scheduler.hpp>
+#include <diesel/window.hpp>
+
 namespace diesel {
 
-// Forward declarations: the App exposes these through its accessors. Window
-// and Scheduler land in later rungs (D4+); Renderer exists (D1b) but is null in
-// headless D3a. Pointers to incomplete types are all the accessors need.
-class Window;
+// Renderer is heavy (pulls in Skia via renderer.hpp); the App only ever holds
+// a pointer to it, so forward-declare rather than include. Window/Scheduler
+// arrive as thin seams via the includes above.
 class Renderer;
-class Scheduler;
 
 // D3: diesel::App — the renderer/window-agnostic app shell, the boilerplate
 // eater. A user derives from it, overrides the single mount_view() hook, and
@@ -35,7 +36,12 @@ public:
     Scheduler* scheduler() const { return scheduler_; }
 
 protected:
-    App() = default;
+    // D3b: constructor injection. All three default to nullptr, so a headless
+    // app (D3a) still constructs with App(); a D4 app injects a real
+    // window/renderer/scheduler. The App never owns these — it borrows them.
+    App(Window* window = nullptr, Renderer* renderer = nullptr,
+        Scheduler* scheduler = nullptr)
+        : window_(window), renderer_(renderer), scheduler_(scheduler) {}
 
 private:
     Window* window_ = nullptr;
