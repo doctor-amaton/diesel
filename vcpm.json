@@ -67,6 +67,11 @@
       "type": "test",
       "src": ["tests/test_d2_effect.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d3_app": {
+      "type": "test",
+      "src": ["tests/test_d3_app.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
