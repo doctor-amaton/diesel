@@ -43,6 +43,10 @@ public:
     float width() const;
     float height() const;
 
+    const std::vector<std::shared_ptr<Component>>& children() const {
+        return children_;
+    }
+
     /// Escape hatch to the underlying Yoga node (for the compositor and
     /// advanced layout). Encapsulation may tighten in a later rung.
     YGNodeRef yoga_node() const { return node_; }

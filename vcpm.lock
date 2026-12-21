@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "skia": "148#2",
     "yoga": "3.2.2"
   },
   "lockfileVersion": 1
