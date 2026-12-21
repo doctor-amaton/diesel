@@ -54,10 +54,10 @@ public:
     // D2 (compositor): z-order and per-layer paint (0xAARRGGBB). Both are
     // compositor concerns stored on the component; z is NOT a Yoga concept
     // (the compositor sorts by it), color is converted at draw time.
-    void set_z(float z) { z_ = z; }
+    void set_z(float z) { z_ = z; dirty_ = true; }
     float z() const { return z_; }
 
-    void set_color(uint32_t argb) { color_ = argb; }
+    void set_color(uint32_t argb) { color_ = argb; dirty_ = true; }
     uint32_t color() const { return color_; }
 
     /// Take this component out of Yoga's flow and pin it at (x, y) — the
@@ -66,14 +66,31 @@ public:
 
     // D2b (compositor): a 2D/3D-affine transform applied around the layer's
     // center. Default-constructed SkMatrix is the identity (no transform).
-    void set_transform(const SkMatrix& transform) { transform_ = transform; }
+    void set_transform(const SkMatrix& transform) {
+        transform_ = transform;
+        dirty_ = true;
+    }
     const SkMatrix& transform() const { return transform_; }
 
     // D2c (compositor): a per-layer SkSL shader source. Effects are DATA —
     // an editable, hot-reloadable string the compositor compiles at draw time
     // (SkRuntimeEffect) and binds as the paint shader. Empty = flat color fill.
-    void set_effect(const std::string& sksl) { effect_ = sksl; }
+    void set_effect(const std::string& sksl) {
+        effect_ = sksl;
+        dirty_ = true;
+    }
     const std::string& effect() const { return effect_; }
+
+    // D4 retained-mode frame loop — dirty tracking (the "pulse"). Retained mode
+    // re-renders only DIRTY components, triggered by events (Gregory's
+    // tick-is-not-the-frame principle: the pulse advances state, the heartbeat
+    // presents pixels — never weld them). A fresh component is dirty (it needs
+    // its first render); every property setter marks it dirty; the renderer
+    // clears it after painting. (The real dirty driver will be the signal-based
+    // reactive system, post-ladder MVVM; until then setters mark explicitly.)
+    bool is_dirty() const { return dirty_; }
+    void mark_dirty() { dirty_ = true; }
+    void clear_dirty() { dirty_ = false; }
 
     /// Escape hatch to the underlying Yoga node (for the compositor and
     /// advanced layout). Encapsulation may tighten in a later rung.
@@ -87,6 +104,7 @@ private:
     uint32_t color_{0xFFFFFFFFu}; // opaque white until a paint is set
     SkMatrix transform_;          // identity until a transform is set
     std::string effect_;          // empty SkSL = no runtime effect
+    bool dirty_{true};            // fresh = needs its first render
 };
 
 } // namespace diesel

@@ -22,18 +22,22 @@ void Component::add_child(std::shared_ptr<Component> child) {
     // Inherited invariant: index-0 insertion silently reverses every column
     // and row (the old n3ds demo's clock-on-button bug).
     YGNodeInsertChild(node_, child->yoga_node(), children_.size() - 1);
+    dirty_ = true; // structure changed -> the parent needs re-layout/re-render
 }
 
 void Component::set_width(float width) {
     YGNodeStyleSetWidth(node_, width);
+    dirty_ = true;
 }
 
 void Component::set_height(float height) {
     YGNodeStyleSetHeight(node_, height);
+    dirty_ = true;
 }
 
 void Component::set_flex_grow(float grow) {
     YGNodeStyleSetFlexGrow(node_, grow);
+    dirty_ = true;
 }
 
 void Component::layout(float width, float height) {
@@ -60,6 +64,7 @@ void Component::set_absolute_position(float x, float y) {
     YGNodeStyleSetPositionType(node_, YGPositionTypeAbsolute);
     YGNodeStyleSetPosition(node_, YGEdgeLeft, x);
     YGNodeStyleSetPosition(node_, YGEdgeTop, y);
+    dirty_ = true;
 }
 
 } // namespace diesel

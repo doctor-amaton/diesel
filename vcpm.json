@@ -98,6 +98,11 @@
       "type": "test",
       "src": ["tests/test_d4_pacing.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_dirty": {
+      "type": "test",
+      "src": ["tests/test_d4_dirty.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
