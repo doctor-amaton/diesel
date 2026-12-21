@@ -35,7 +35,7 @@
   "targets": {
     "diesel": {
       "type": "lib",
-      "src": ["src/diesel/*.cpp", "src/diesel/wayland/xdg-shell.c"],
+      "src": ["src/diesel/*.cpp", "src/diesel/wayland/xdg-shell.c", "src/diesel/wayland/fractional-scale-v1.c"],
       "includeDirs": ["include", ".dependencies/installed/x64-linux/include/skia", "src/diesel/wayland"],
       "publicIncludeDirs": ["include", ".dependencies/installed/x64-linux/include/skia"]
     },

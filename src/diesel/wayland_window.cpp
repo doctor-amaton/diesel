@@ -18,6 +18,7 @@
 
 #include <wayland-client.h>
 #include "xdg-shell.h"
+#include "fractional-scale-v1.h"
 
 #include <sys/mman.h>
 #include <unistd.h>
@@ -41,6 +42,13 @@ struct WaylandWindowImpl {
     wl_shm* shm = nullptr;
     xdg_wm_base* wm_base = nullptr;
     wl_output* output = nullptr;
+
+    // Fractional scale (wp_fractional_scale_manager_v1 -> wp_fractional_scale_v1).
+    // Optional: bound only if the compositor offers the protocol.
+    wp_fractional_scale_manager_v1* fractional_scale_manager = nullptr;
+    wp_fractional_scale_v1* fractional_scale_obj = nullptr;
+    uint32_t preferred_scale_raw = 0; // numerator; denominator is 120 per protocol
+    float fractional_scale_val = 0.0f; // preferred_scale_raw / 120
 
     // The toplevel surface chain: wl_surface -> xdg_surface -> xdg_toplevel.
     wl_surface* surface = nullptr;
@@ -68,6 +76,12 @@ struct WaylandWindowImpl {
         if (pixel_fd >= 0) close(pixel_fd);
         if (toplevel) xdg_toplevel_destroy(toplevel);
         if (xdg_surf) xdg_surface_destroy(xdg_surf);
+        if (fractional_scale_obj) {
+            wp_fractional_scale_v1_destroy(fractional_scale_obj);
+        }
+        if (fractional_scale_manager) {
+            wp_fractional_scale_manager_v1_destroy(fractional_scale_manager);
+        }
         if (surface) wl_surface_destroy(surface);
         if (output) wl_output_destroy(output);
         if (wm_base) xdg_wm_base_destroy(wm_base);
@@ -150,6 +164,21 @@ static void xdg_toplevel_configure_bounds(void*, xdg_toplevel*, int32_t,
 
 static void xdg_toplevel_wm_capabilities(void*, xdg_toplevel*, wl_array*) {}
 
+// wp_fractional_scale_v1's single event: the compositor's preferred fractional
+// scale for this surface. Per the protocol, `scale` is the NUMERATOR of a
+// fraction with denominator 120 (125% -> 150). We store the raw numerator and
+// the computed float; fractional_scale() returns the float.
+static void fractional_scale_preferred(void* data, wp_fractional_scale_v1*,
+                                       uint32_t scale) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    impl->preferred_scale_raw = scale;
+    impl->fractional_scale_val = static_cast<float>(scale) / 120.0f;
+}
+
+static const struct wp_fractional_scale_v1_listener kFractionalScaleListener = {
+    fractional_scale_preferred,
+};
+
 static void registry_global(void* data, wl_registry* registry, uint32_t name,
                             const char* interface, uint32_t version) {
     auto* impl = static_cast<WaylandWindowImpl*>(data);
@@ -201,6 +230,16 @@ static void registry_global(void* data, wl_registry* registry, uint32_t name,
             listener.description = output_description;
             wl_output_add_listener(impl->output, &listener, impl);
         }
+    } else if (std::strcmp(interface,
+                           wp_fractional_scale_manager_v1_interface.name) == 0) {
+        // Optional: fractional scale info. Bound if the compositor offers it;
+        // create() then requests a per-surface object from it. No listener —
+        // the manager has requests only, no events.
+        impl->fractional_scale_manager =
+            static_cast<wp_fractional_scale_manager_v1*>(
+                wl_registry_bind(registry, name,
+                                 &wp_fractional_scale_manager_v1_interface,
+                                 version < 1 ? version : 1));
     }
 }
 
@@ -245,6 +284,22 @@ bool WaylandWindow::create(int, int) {
 
     // Build the xdg-toplevel surface chain.
     impl->surface = wl_compositor_create_surface(impl->compositor);
+
+    // Fractional scale: add-on object for the surface so the compositor can
+    // report its preferred (fractional) scale. Created before the commit +
+    // roundtrip below so preferred_scale arrives during that drain. Optional —
+    // only if the compositor offered the manager global.
+    if (impl->fractional_scale_manager) {
+        impl->fractional_scale_obj =
+            wp_fractional_scale_manager_v1_get_fractional_scale(
+                impl->fractional_scale_manager, impl->surface);
+        if (impl->fractional_scale_obj) {
+            wp_fractional_scale_v1_add_listener(impl->fractional_scale_obj,
+                                                &kFractionalScaleListener,
+                                                impl);
+        }
+    }
+
     impl->xdg_surf = xdg_wm_base_get_xdg_surface(impl->wm_base,
                                                     impl->surface);
     static const struct xdg_surface_listener kXdgSurfaceListener = {
@@ -358,6 +413,10 @@ float WaylandWindow::dpi() const {
 
 uint32_t WaylandWindow::buffer_format() const {
     return impl_->format;
+}
+
+float WaylandWindow::fractional_scale() const {
+    return impl_->fractional_scale_val;
 }
 
 } // namespace diesel

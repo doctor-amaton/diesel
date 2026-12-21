@@ -78,9 +78,21 @@ int main() {
         ++failures;
     }
 
+    // Fractional scale MEASURED from wp_fractional_scale_v1 — the numerator of a
+    // fraction with denominator 120 (125% = 150/120). This is the END USER's
+    // runtime setting, never hardcoded. Assert it was actually read (> 0); the
+    // PASS line prints the measured value so it can be eyeballed against the
+    // user's actual scaling.
+    const float fscale = window.fractional_scale();
+    if (fscale <= 0.0f) {
+        std::fprintf(stderr, "FAIL: fractional scale was not measured (<= 0)\n");
+        ++failures;
+    }
+
     if (failures == 0) {
         std::printf("test_d4_window: PASS (transparent window presented the "
-                    "offscreen buffer, DPI measured)\n");
+                    "offscreen buffer, DPI + fractional scale measured; "
+                    "fractional scale = %.4f)\n", fscale);
     }
     return failures == 0 ? 0 : 1;
 }

@@ -50,6 +50,12 @@ public:
     // per-pixel alpha — the transparency contract, asserted not assumed.
     uint32_t buffer_format() const;
 
+    // Fractional scale measured from wp_fractional_scale_v1 — the compositor's
+    // preferred scale, the numerator of a fraction with denominator 120 (125% =
+    // 150/120). This is the END USER's runtime setting, never hardcoded. 0 if
+    // the compositor did not report one or lacks the protocol.
+    float fractional_scale() const;
+
 private:
     WaylandWindowImpl* impl_;
 };
