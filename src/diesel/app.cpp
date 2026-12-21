@@ -54,17 +54,17 @@ void App::run() {
         return; // the window refused to map
     }
 
-    // The frame loop, paced to ~60 FPS. max_frames_ bounds it for tests; -1
-    // runs until the process ends. Scheduler-driven vsync pacing lands with
-    // the Scheduler seam — this is the honest first cut.
-    using clock = std::chrono::steady_clock;
+    // The frame loop. max_frames_ bounds it for tests; -1 runs until the
+    // process ends. Pacing is delegated to the Scheduler when one is injected
+    // (the seam real vsync plugs into); with no Scheduler we fall back to
+    // fixed-interval sleep so the loop never spins.
     const auto frame_interval = std::chrono::microseconds(16667); // ~60 FPS
     for (int frame = 0; max_frames_ < 0 || frame < max_frames_; ++frame) {
-        const auto frame_start = clock::now();
         render_frame();
-        const auto elapsed = clock::now() - frame_start;
-        if (elapsed < frame_interval) {
-            std::this_thread::sleep_for(frame_interval - elapsed);
+        if (scheduler_) {
+            scheduler_->wait_for_next_frame(); // the Scheduler owns pacing
+        } else {
+            std::this_thread::sleep_for(frame_interval); // no Scheduler: stopgap
         }
     }
 }

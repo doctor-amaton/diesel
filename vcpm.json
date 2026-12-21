@@ -93,6 +93,11 @@
       "type": "test",
       "src": ["tests/test_d4_app_wayland.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_pacing": {
+      "type": "test",
+      "src": ["tests/test_d4_pacing.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

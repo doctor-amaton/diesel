@@ -22,7 +22,10 @@ public:
     bool present(const uint8_t*, int, int) override { return true; }
     void dispatch() override {}
 };
-class FakeScheduler : public diesel::Scheduler {};
+class FakeScheduler : public diesel::Scheduler {
+public:
+    void wait_for_next_frame() override {} // this test never runs the loop
+};
 
 class InjectedApp : public diesel::App {
 public:
