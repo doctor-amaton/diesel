@@ -3,6 +3,8 @@
 
 #include <yoga/Yoga.h>
 
+#include "include/core/SkMatrix.h"
+
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -61,6 +63,11 @@ public:
     /// compositor's tool for overlapping layers.
     void set_absolute_position(float x, float y);
 
+    // D2b (compositor): a 2D/3D-affine transform applied around the layer's
+    // center. Default-constructed SkMatrix is the identity (no transform).
+    void set_transform(const SkMatrix& transform) { transform_ = transform; }
+    const SkMatrix& transform() const { return transform_; }
+
     /// Escape hatch to the underlying Yoga node (for the compositor and
     /// advanced layout). Encapsulation may tighten in a later rung.
     YGNodeRef yoga_node() const { return node_; }
@@ -71,6 +78,7 @@ private:
     std::weak_ptr<Component> parent_;
     float z_{0.0f};
     uint32_t color_{0xFFFFFFFFu}; // opaque white until a paint is set
+    SkMatrix transform_;          // identity until a transform is set
 };
 
 } // namespace diesel

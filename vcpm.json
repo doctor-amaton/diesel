@@ -57,6 +57,11 @@
       "type": "test",
       "src": ["tests/test_d2_compositor.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d2_transform": {
+      "type": "test",
+      "src": ["tests/test_d2_transform.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
