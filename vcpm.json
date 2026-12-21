@@ -2,6 +2,9 @@
   "name": "diesel",
   "std": "c++20",
   "warnings": true,
+  "deps": {
+    "yoga": { "libs": ["yogacore"] }
+  },
   "targets": {
     "diesel": {
       "type": "lib",
@@ -12,6 +15,11 @@
     "test_d0_bootstrap": {
       "type": "test",
       "src": ["tests/test_d0_bootstrap.cpp"],
+      "deps": ["diesel"]
+    },
+    "test_d1_layout": {
+      "type": "test",
+      "src": ["tests/test_d1_layout.cpp"],
       "deps": ["diesel"]
     }
   },
