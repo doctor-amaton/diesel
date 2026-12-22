@@ -3,11 +3,13 @@
 
 #include <yoga/Yoga.h>
 
+#include <diesel/input.hpp>
 #include <diesel/rect.hpp>
 #include <diesel/signal.hpp>
 #include <diesel/transform.hpp>
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -80,6 +82,19 @@ public:
     /// explicitly per component. Marked dirty on change (it affects paint).
     void set_text_color(uint32_t argb) { text_color_ = argb; dirty_ = true; }
     uint32_t text_color() const { return text_color_; }
+
+    // D5b-4: the POINTER input handler. The App hit-tests pointer events
+    // (window space) and invokes this on the component under the cursor — this
+    // is how a Carb button learns it was clicked. Empty = the component does not
+    // handle pointer input (the event is geometrically consumed but ignored).
+    // Distinct from the reactive Signal core: this is imperative input, not a
+    // prop subscription.
+    void set_on_pointer(std::function<void(const PointerEvent&)> handler) {
+        pointer_handler_ = std::move(handler);
+    }
+    const std::function<void(const PointerEvent&)>& pointer_handler() const {
+        return pointer_handler_;
+    }
 
     /// Take this component out of Yoga's flow and pin it at (x, y) — the
     /// compositor's tool for overlapping layers.
@@ -178,6 +193,7 @@ private:
     std::string effect_;          // empty SkSL = no runtime effect
     bool dirty_{true};            // fresh = needs its first render
     bool animating_{false};       // wants continuous frames (animated effect)
+    std::function<void(const PointerEvent&)> pointer_handler_; // D5b-4 input
 };
 
 } // namespace diesel

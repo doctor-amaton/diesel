@@ -218,6 +218,11 @@
       "type": "test",
       "src": ["tests/test_d5b_wayland_input.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5b_dispatch": {
+      "type": "test",
+      "src": ["tests/test_d5b_dispatch.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

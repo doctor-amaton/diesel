@@ -82,6 +82,34 @@ Rect compute_damage(const Component& component, float ox, float oy) {
     return damage;
 }
 
+// D5b-4: pointer hit-testing. Find the DEEPEST component whose WINDOW-space box
+// contains the pointer, and invoke its set_on_pointer handler. (ox, oy) is the
+// window-space origin of this component's PARENT — the exact accumulation
+// compute_damage uses (D4p-2), so a hit lands on the same pixels the compositor
+// paints. Children paint on top (later document order), so they are checked
+// first, in REVERSE; the first geometric hit wins and the walk stops (the event
+// does NOT bubble to ancestors — a refinement for a later rung). A hit component
+// with no handler simply consumes the event silently.
+bool dispatch_pointer_tree(const Component& component, const PointerEvent& event,
+                           float ox, float oy) {
+    const float cx = ox + component.x(); // this component's window-space left
+    const float cy = oy + component.y(); // this component's window-space top
+    const auto& children = component.children();
+    for (auto it = children.rbegin(); it != children.rend(); ++it) {
+        if (dispatch_pointer_tree(**it, event, cx, cy)) {
+            return true; // a descendant was hit
+        }
+    }
+    if (event.x >= cx && event.x < cx + component.width() &&
+        event.y >= cy && event.y < cy + component.height()) {
+        if (component.pointer_handler()) {
+            component.pointer_handler()(event);
+        }
+        return true; // this component is the hit
+    }
+    return false;
+}
+
 } // namespace
 
 bool App::has_work() const { return root_ && any_work(*root_); }
@@ -160,6 +188,15 @@ void App::wait_for_work() {
         if (root_) {
             root_->mark_dirty(); // platform state changed — repaint it
         }
+    }
+}
+
+// D5b-4: route a pointer event to the component under the cursor. The root's
+// parent is the window, whose window-space origin is (0,0) — the same anchor
+// compute_damage(*root_, 0, 0) uses, so hit-testing and painting agree.
+void App::dispatch_pointer(const PointerEvent& event) {
+    if (root_) {
+        dispatch_pointer_tree(*root_, event, 0.0f, 0.0f);
     }
 }
 
@@ -260,6 +297,14 @@ void App::run() {
     if (!window_->create(content_width_, content_height_)) {
         return; // the window refused to map
     }
+
+    // D5b-4: wire the window's pointer events into the App's dispatch. The
+    // handler fires when the window delivers a pointer event (Wayland:
+    // wl_pointer.button; a test fake: a queued event); the App hit-tests the
+    // tree and routes it to the component under the cursor.
+    window_->set_pointer_handler([this](const PointerEvent& event) {
+        dispatch_pointer(event);
+    });
 
     // D4: the shader clock starts now; render_frame computes elapsed time from
     // this so the Compositor can animate effects on their own clock.

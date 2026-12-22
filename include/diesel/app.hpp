@@ -119,6 +119,12 @@ private:
     void signal_work();
     void wait_for_work();
 
+    // D5b-4: dispatch a POINTER event — hit-test the mounted tree in window
+    // space and route it to the component under the cursor (its set_on_pointer
+    // handler). Registered as the window's pointer handler in run(). Keyboard
+    // routing is deliberately absent: it needs focus, which is D5c.
+    void dispatch_pointer(const PointerEvent& event);
+
     std::mutex work_mutex_;
     std::condition_variable work_cv_;
     bool work_pending_ = false;
