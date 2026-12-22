@@ -203,6 +203,11 @@
       "type": "test",
       "src": ["tests/test_d5_text.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5b_input": {
+      "type": "test",
+      "src": ["tests/test_d5b_input.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

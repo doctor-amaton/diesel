@@ -1,7 +1,10 @@
 #ifndef DIESEL_WINDOW_HPP
 #define DIESEL_WINDOW_HPP
 
+#include <diesel/input.hpp>
+
 #include <cstdint>
+#include <functional>
 
 namespace diesel {
 
@@ -71,6 +74,17 @@ public:
     virtual bool wait_for_event(int timeout_ms) {
         (void)timeout_ms;
         return false;
+    }
+
+    // D5b: register the handler for keyboard input. The window calls it when a
+    // key event arrives (Wayland: wl_keyboard.key; Win32: WM_KEYDOWN; ...). The
+    // handler is the App's dispatch entry point — it routes the event to the
+    // focused component (D5b-4). NON-PURE with a no-op default so window fakes
+    // are undisturbed (the refresh_rate()/content_size()/wait_for_event()
+    // pattern): a window with no input support — or a test fake — simply never
+    // calls the handler, and nothing breaks.
+    virtual void set_key_handler(std::function<void(const KeyEvent&)> handler) {
+        (void)handler;
     }
 };
 
