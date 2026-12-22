@@ -309,6 +309,11 @@
       "type": "test",
       "src": ["tests/test_d5j_glass.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5j_mouse_uniform": {
+      "type": "test",
+      "src": ["tests/test_d5j_mouse_uniform.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

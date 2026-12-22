@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace diesel {
@@ -34,6 +35,19 @@ inline std::function<TextMetrics(const std::string& text, float font_size)>&
 text_measurer() {
     static std::function<TextMetrics(const std::string&, float)> measurer;
     return measurer;
+}
+
+// D5j-5: the POINTER POSITION in window space — the foundation for the
+// mouse-relative glass (the Vista-style shine/glow tracks the cursor relative
+// to each layer, so the shader needs to know where the cursor IS). The
+// App/window UPDATES it from pointer motion; the painter BINDS it to any effect
+// declaring u_mx/u_my (findUniform-guarded, like u_time/u_press/u_ox). STATIC
+// (one pointer per process), the same pattern as text_measurer(): read at paint
+// time, never per-component state — the shader localizes it against the layer's
+// own u_ox/u_oy/u_w/u_h. (0,0) until a motion event arrives.
+inline std::pair<float, float>& pointer_position() {
+    static std::pair<float, float> position{0.0f, 0.0f};
+    return position;
 }
 
 // A node in diesel's UI tree. Owns one Yoga node for layout; children are held

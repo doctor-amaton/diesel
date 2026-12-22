@@ -215,6 +215,16 @@ void SkiaLayerPainter::paint_layer(const Rect& bounds, uint32_t argb,
             if (result.effect->findUniform("u_h")) {
                 builder.uniform("u_h") = bounds.height();
             }
+            // D5j-5a: the pointer position (window space), for the mouse-relative
+            // glass — the Vista shine/glow tracks the cursor relative to the
+            // layer (local = u_mx/u_my - u_ox/u_oy). Bound from the tracked
+            // position; same findUniform guard as the rest.
+            if (result.effect->findUniform("u_mx")) {
+                builder.uniform("u_mx") = diesel::pointer_position().first;
+            }
+            if (result.effect->findUniform("u_my")) {
+                builder.uniform("u_my") = diesel::pointer_position().second;
+            }
             paint.setShader(builder.makeShader());
         } else {
             std::fprintf(stderr, "SkSL compile error: %s\n",
