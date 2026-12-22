@@ -1,38 +1,68 @@
 #ifndef DIESEL_COMPOSITOR_HPP
 #define DIESEL_COMPOSITOR_HPP
 
-#include "include/core/SkCanvas.h"
-#include "include/core/SkRect.h"
+#include <diesel/rect.hpp>
+#include <diesel/transform.hpp>
+
+#include <cstdint>
+#include <string>
 
 namespace diesel {
 
 class Component;
 
-// Composites a component tree onto a Skia canvas in Z-ORDER, not document
-// order: each layer's children are sorted by z and painted back-to-front.
-// D2a scope: layer tree + z-order + per-layer paint. 3D transforms and SkSL
-// per-layer effects land in later D2 rungs.
+// D4n: the multi-backend seam. diesel is multi-backend from day one — the
+// compositing ALGORITHM (walk the tree, sort layers into z-order, skip layers
+// outside the damage region, decide each layer's transform) is separated from
+// the PAINT (how pixels actually get drawn). The Compositor is the agnostic
+// pass; it knows nothing about any rendering API. The paint lives behind
+// LayerPainter, which every backend implements: Skia draws on an SkCanvas,
+// deko3d issues GPU commands, Cairo fills rects. One compositing walk, many
+// painters — so a second backend reuses the logic instead of rewriting it, and
+// no backend's types leak into the compositing path.
 //
-// D4: `time` is the SHADER CLOCK. Effects that declare `uniform float u_time`
-// are bound with it each render, so a pulsing/animating effect keeps moving on
-// its own clock even while the logic re-render (dirty/event-driven) is parked.
-// Two clocks, deliberately separate: the shader clock advances every frame;
-// the logic clock only advances when something is dirty. Defaults to 0.0f so
-// static (time-less) effects and existing callers are undisturbed.
-//
-// D4k: the Compositor is the Skia PAINT PATH — it composes a component tree
-// onto a Skia canvas with per-layer color, transforms, and SkSL effects. It is
-// no longer a Renderer (that seam is retired); SkiaBackend composes it and
-// hands it the canvas.
-//
-// D4l: `damage` is the retained/damage region. nullptr (default) = a full
-// repaint (the caller clears the surface). A non-null rect = redraw ONLY the
-// layers intersecting it (clearing that region first) and RETAIN the rest of
-// the surface — the retained/damage model's core.
+// A painter maintains its own transform/clip state (Skia's canvas save/restore
+// stack today); the Compositor only says WHEN and WHAT, in the order it decided.
+class LayerPainter {
+public:
+    virtual ~LayerPainter() = default;
+
+    // Begin a damage render: replace the damaged region with transparent and
+    // clip subsequent painting to it. Only called when a damage region is set —
+    // a full render skips this (the caller already cleared the surface).
+    virtual void begin_damage(const Rect& damage) = 0;
+
+    // End the damage render, undoing begin_damage's clip/save state.
+    virtual void end_damage() = 0;
+
+    // Enter a layer: push its transform — a center-pivot affine around
+    // `bounds`. Children painted before the matching pop_layer inherit it.
+    // `xform` is diesel's OWN Transform; the painter converts it to its native
+    // matrix (SkMatrix today). An identity transform is a no-op push.
+    virtual void push_layer(const Rect& bounds, const Transform& xform) = 0;
+
+    // Paint one layer's rect: a flat ARGB color, or `effect` (an SkSL source
+    // string) compiled as the paint shader — empty effect = flat fill. `time`
+    // is the shader clock, bound to a `uniform float u_time` when the effect
+    // declares one, so animated effects run on their own clock.
+    virtual void paint_layer(const Rect& bounds, uint32_t argb,
+                             const std::string& effect, float time) = 0;
+
+    // Leave the layer, undoing push_layer's transform/save state.
+    virtual void pop_layer() = 0;
+};
+
+// Composites a component tree by DRIVING a LayerPainter: z-order, damage-skip,
+// transforms. Skia-free — the paint is the painter's job. (D4k made the
+// Compositor the Skia paint path; D4n splits the agnostic compositing logic from
+// the backend-specific paint, so the walk is reusable by every backend.)
 class Compositor {
 public:
-    void render(const Component& root, SkCanvas& canvas, float time = 0.0f,
-                const SkRect* damage = nullptr);
+    // `damage` null = a full repaint (the caller clears the surface). Non-null =
+    // repaint ONLY the layers intersecting the region (the painter clears +
+    // clips it) and retain the rest — the retained/damage model's core.
+    void render(const Component& root, LayerPainter& painter, float time = 0.0f,
+                const Rect* damage = nullptr);
 };
 
 } // namespace diesel

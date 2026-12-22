@@ -8,6 +8,7 @@
 // exist yet.
 #include <diesel/component.hpp>
 #include <diesel/compositor.hpp>
+#include <diesel/skia_backend.hpp> // SkiaLayerPainter — the Skia paint half
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
@@ -61,7 +62,8 @@ int main() {
     surface->getCanvas()->clear(SK_ColorTRANSPARENT);
 
     diesel::Compositor compositor;
-    compositor.render(*root, *surface->getCanvas());
+    diesel::SkiaLayerPainter painter(*surface->getCanvas());
+    compositor.render(*root, painter);
 
     std::vector<uint32_t> px(static_cast<size_t>(64) * 64);
     surface->readPixels(info, px.data(), 64 * sizeof(uint32_t), 0, 0);

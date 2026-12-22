@@ -10,6 +10,7 @@
 // RED first: diesel/wayland_window.hpp does not exist.
 #include <diesel/component.hpp>
 #include <diesel/compositor.hpp>
+#include <diesel/skia_backend.hpp> // SkiaLayerPainter — the Skia paint half
 #include <diesel/wayland_window.hpp>
 
 #include "include/core/SkCanvas.h"
@@ -49,7 +50,8 @@ int main() {
     }
     surface->getCanvas()->clear(SK_ColorTRANSPARENT);
     diesel::Compositor compositor;
-    compositor.render(*root, *surface->getCanvas());
+    diesel::SkiaLayerPainter painter(*surface->getCanvas());
+    compositor.render(*root, painter);
 
     std::vector<uint8_t> pixels(static_cast<size_t>(64) * 64 * 4);
     surface->readPixels(info, pixels.data(), 64 * 4, 0, 0);

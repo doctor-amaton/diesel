@@ -11,6 +11,7 @@
 // clock to run on and cannot animate.
 #include <diesel/component.hpp>
 #include <diesel/compositor.hpp>
+#include <diesel/skia_backend.hpp> // SkiaLayerPainter — the Skia paint half
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
@@ -31,7 +32,8 @@ uint32_t pixel_at(diesel::Component& root, float time) {
     auto surface = SkSurfaces::Raster(info);
     surface->getCanvas()->clear(SK_ColorTRANSPARENT);
     diesel::Compositor compositor;
-    compositor.render(root, *surface->getCanvas(), time);
+    diesel::SkiaLayerPainter painter(*surface->getCanvas());
+    compositor.render(root, painter, time);
     std::vector<uint32_t> px(static_cast<size_t>(64) * 64);
     surface->readPixels(info, px.data(), 64 * sizeof(uint32_t), 0, 0);
     return px[0];

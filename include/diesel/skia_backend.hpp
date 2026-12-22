@@ -2,10 +2,13 @@
 #define DIESEL_SKIA_BACKEND_HPP
 
 #include <diesel/backend.hpp>
+#include <diesel/compositor.hpp> // LayerPainter — the paint half of the seam
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkRefCnt.h"
 #include "include/core/SkSurface.h"
+
+#include <string>
 
 namespace diesel {
 
@@ -26,6 +29,28 @@ public:
 
 private:
     sk_sp<SkSurface> surface_;
+};
+
+// D4n: the Skia LayerPainter — the backend-specific PAINT half of the
+// compositing seam. The shared (Skia-free) Compositor decides WHICH layers to
+// paint, in what order, with what transform; this painter draws them on an
+// SkCanvas: SkPaint fills, SkMatrix for the center-pivot transform, SkRuntimeEffect
+// for SkSL, kSrc for the damage-region clear. It holds only a canvas reference;
+// the Compositor drives it. A deko3d backend implements LayerPainter the same
+// way and reuses the Compositor's walk — that is the multi-backend contract.
+class SkiaLayerPainter : public LayerPainter {
+public:
+    explicit SkiaLayerPainter(SkCanvas& canvas) : canvas_(canvas) {}
+
+    void begin_damage(const Rect& damage) override;
+    void end_damage() override;
+    void push_layer(const Rect& bounds, const Transform& xform) override;
+    void paint_layer(const Rect& bounds, uint32_t argb,
+                     const std::string& effect, float time) override;
+    void pop_layer() override;
+
+private:
+    SkCanvas& canvas_;
 };
 
 // The current highest-tier backend: Skia. feature_level() = kRuntimeShader —
