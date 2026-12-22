@@ -2,7 +2,13 @@
 
 namespace diesel {
 
-Component::Component() : node_(YGNodeNew()) {}
+Component::Component() : node_(YGNodeNew()) {
+    // D5h-3: stash `this` on the Yoga node so the measure function (a C callback
+    // with no `this`) can read this component's text/text_size back via
+    // YGNodeGetContext. Set once at construction; the measure FUNC is installed
+    // later, only when the node becomes a text leaf (set_text).
+    YGNodeSetContext(node_, this);
+}
 
 Component::~Component() {
     // Yoga 3.2.2's YGNodeFree detaches this node from its owner (if any) and
@@ -55,6 +61,66 @@ void Component::set_gap(float gap) {
     gap_ = gap;
     YGNodeStyleSetGap(node_, YGGutterAll, gap);
     dirty_ = true;
+}
+
+// D5h-3: setting the text label. The first NON-EMPTY text installs the Yoga
+// measure function (auto-sizing). A measure func makes Yoga treat the node as a
+// leaf and SKIP its children, so it is installed ONLY here (a text leaf) — never
+// on a container, which would collapse the tree. The Yoga node is marked dirty
+// when the text changes so the next layout re-measures it (Yoga caches
+// measurements per node).
+void Component::set_text(const std::string& text) {
+    const bool changed = (text_ != text);
+    text_ = text;
+    dirty_ = true; // text is a paint-affecting property
+    if (!text.empty() && !YGNodeHasMeasureFunc(node_)) {
+        YGNodeSetMeasureFunc(node_, &Component::text_measure_func);
+    }
+    if (changed) {
+        YGNodeMarkDirty(node_);
+    }
+}
+
+// D5h-3: the font size. Changing it changes the measured line box, so the Yoga
+// node is marked dirty to re-measure on the next layout.
+void Component::set_text_size(float size) {
+    if (text_size_ == size) {
+        return;
+    }
+    text_size_ = size;
+    dirty_ = true;
+    YGNodeMarkDirty(node_);
+}
+
+// D5h-3: the Yoga measure function for a text leaf. Returns the glyph extent:
+//   * height = text_size / 0.6 — the line box that makes the painter's font
+//     (bounds.height()*0.6) land EXACTLY on text_size (the 0.6 font-to-line-box
+//     ratio is the convention shared with SkiaLayerPainter::paint_text);
+//   * width  = the glyph run's advance at text_size, from the backend's
+//     text_measurer() when installed (real SkFont metrics), else a length-based
+//     approximation (~0.5*font_size/char) so auto-sizing works headless.
+// An empty text (or a lost context) measures to zero — not a text leaf.
+YGSize Component::text_measure_func(YGNodeConstRef node, float width,
+                                    YGMeasureMode width_mode, float height,
+                                    YGMeasureMode height_mode) {
+    (void)width;
+    (void)width_mode;
+    (void)height;
+    (void)height_mode;
+    Component* self = static_cast<Component*>(YGNodeGetContext(node));
+    if (!self || self->text_.empty()) {
+        return {0.0f, 0.0f};
+    }
+    const float line_height = self->text_size_ / 0.6f;
+    float text_width = 0.0f;
+    auto& measurer = text_measurer();
+    if (measurer) {
+        text_width = measurer(self->text_, self->text_size_).width;
+    } else {
+        text_width = static_cast<float>(self->text_.size()) *
+                     self->text_size_ * 0.5f;
+    }
+    return {text_width, line_height};
 }
 
 void Component::layout(float width, float height) {

@@ -18,6 +18,24 @@
 
 namespace diesel {
 
+// D5h-3: the TEXT-MEASUREMENT seam. Component's Yoga measure function needs the
+// glyph extent of a text run at a given font size, but Component is deliberately
+// Skia-free (the multi-backend law). The active BACKEND installs a measurer here
+// (the Skia backend measures with SkFont); with none installed (headless tests,
+// a backend without text support) the measure function falls back to a
+// length-based approximation. STATIC (one per process, like wake_hook()): the
+// backend sets it once at load; the layout path reads it on every measure.
+struct TextMetrics {
+    float width;  ///< advance width of the glyph run at `font_size`
+    float height; ///< glyph-run height (ascent+descent) at `font_size`
+};
+
+inline std::function<TextMetrics(const std::string& text, float font_size)>&
+text_measurer() {
+    static std::function<TextMetrics(const std::string&, float)> measurer;
+    return measurer;
+}
+
 // A node in diesel's UI tree. Owns one Yoga node for layout; children are held
 // by shared_ptr and mirrored onto the Yoga tree in document order (append at
 // the END — visual order must match declaration order).
@@ -90,7 +108,12 @@ public:
     // backend-agnostic data, so it crosses the LayerPainter seam cleanly. This
     // is the foundation every labeled Carb component (button, text input, list)
     // sits on. A setter marks dirty — text is a paint-affecting property.
-    void set_text(const std::string& text) { text_ = text; dirty_ = true; }
+    //
+    // D5h-3: the FIRST non-empty text also installs the Yoga measure function
+    // (auto-sizing: the node sizes to its glyphs) and dirties the Yoga node so a
+    // text change re-measures. Containers never carry text, so they never get a
+    // measure func (which would make Yoga skip their children).
+    void set_text(const std::string& text);
     const std::string& text() const { return text_; }
 
     /// The text's paint color (0xAARRGGBB). Defaults to opaque BLACK so text is
@@ -98,6 +121,14 @@ public:
     /// explicitly per component. Marked dirty on change (it affects paint).
     void set_text_color(uint32_t argb) { text_color_ = argb; dirty_ = true; }
     uint32_t text_color() const { return text_color_; }
+
+    // D5h-3: the TEXT SIZE (font size) in layout pixels. This is what the
+    // measure function sizes the node to (height = text_size/0.6, so the
+    // painter's font — bounds.height()*0.6 — lands exactly on text_size) and
+    // what the backend paints glyphs at. Default 16. Changing it re-measures
+    // the node (Yoga dirty) and repaints.
+    void set_text_size(float size);
+    float text_size() const { return text_size_; }
 
     // D5b-4: the POINTER input handler. The App hit-tests pointer events
     // (window space) and invokes this on the component under the cursor — this
@@ -269,6 +300,18 @@ private:
     uint32_t color_{0xFFFFFFFFu};   // opaque white until a paint is set
     std::string text_;              // D5a: empty = no text label
     uint32_t text_color_{0xFF000000u}; // D5a: black text, visible on white
+    float text_size_{16.0f};        // D5h-3: font size (layout px)
+
+    // D5h-3: the Yoga measure function for a TEXT leaf. Installed on the node
+    // when set_text() first carries a non-empty string (a CONTAINER must never
+    // get one — Yoga measures a node with a measure func and SKIPS its children,
+    // so a measure func on a Column/Row would collapse the tree). Reads the
+    // Component back via the node's Yoga context. Returns the glyph extent:
+    // width from the backend's text_measurer() (or a length-based fallback),
+    // height = text_size/0.6 so the painter's font lands on text_size.
+    static YGSize text_measure_func(YGNodeConstRef node, float width,
+                                    YGMeasureMode width_mode, float height,
+                                    YGMeasureMode height_mode);
     Transform transform_;         // identity until a transform is set
     std::string effect_;          // empty SkSL = no runtime effect
     bool dirty_{true};            // fresh = needs its first render

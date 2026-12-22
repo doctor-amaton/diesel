@@ -208,6 +208,15 @@ void App::wait_for_work() {
     }
 }
 
+// D5h-3: request the app to close. Sets the flag and wakes the idle loop, so the
+// next iteration's condition (!close_requested_) ends the loop and run() returns
+// — the process can exit. Idempotent: once requested, it stays requested. The
+// wake makes an idle loop notice IMMEDIATELY rather than at the next timeout.
+void App::request_close() {
+    close_requested_ = true;
+    signal_work();
+}
+
 // D5b-4: route a pointer event to the component under the cursor. The root's
 // parent is the window, whose window-space origin is (0,0) — the same anchor
 // compute_damage(*root_, 0, 0) uses, so hit-testing and painting agree.
@@ -225,7 +234,13 @@ void App::focus(std::shared_ptr<Component> component) {
 
 // D5c-1: route a key event to the FOCUSED component's handler. With no focus,
 // the event is dropped (nothing owns it yet). Tab traversal is D5c-2.
+//
+// D5h-3: the app's KEY INTERCEPTION seam (handle_key) runs FIRST — an app that
+// consumes the event (a global quit key) stops it here, before focus routing.
 void App::dispatch_key(const KeyEvent& event) {
+    if (handle_key(event)) {
+        return; // consumed by the app's global key binding
+    }
     if (focused_ && focused_->on_key()) {
         focused_->on_key()(event);
     }
@@ -406,6 +421,11 @@ void App::run() {
         dispatch_text_input(event);
     });
 
+    // D5h-3: wire the window's CLOSE REQUEST into the App. When the compositor
+    // asks to close (title-bar/taskbar close button, session logout), stop the
+    // frame loop so the process can exit — the window is no longer a hostage.
+    window_->set_close_handler([this] { request_close(); });
+
     // D4: the shader clock starts now; render_frame computes elapsed time from
     // this so the Compositor can animate effects on their own clock.
     start_time_ = std::chrono::steady_clock::now();
@@ -428,7 +448,12 @@ void App::run() {
     // authority.
     const auto frame_interval = std::chrono::microseconds(
         static_cast<long>(1000000.0f / target_frame_rate()));
-    for (int frame = 0; max_frames_ < 0 || frame < max_frames_; ++frame) {
+    // D5h-3: the loop ALSO ends when a close is requested (request_close — the
+    // window's close handler or a quit key), so an interactive app (-1 frames)
+    // can actually be closed instead of running until the process is killed.
+    for (int frame = 0;
+         (max_frames_ < 0 || frame < max_frames_) && !close_requested_;
+         ++frame) {
         if (has_work()) {
             render_frame(); // layout + raster + present + dispatch + clear dirty
             if (scheduler_) {

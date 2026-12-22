@@ -98,6 +98,11 @@ public:
     void set_text_input_handler(
             std::function<void(const TextInputEvent&)> handler) override;
 
+    // D5h-3: register the handler for a CLOSE REQUEST (the Window seam's
+    // virtual, overridden here to STORE the handler in the Impl — the
+    // xdg_toplevel.close listener invokes it when the compositor asks to close).
+    void set_close_handler(std::function<void()> handler) override;
+
     // D5d-2: whether the IME path is bound — true once
     // zwp_text_input_manager_v3 is bound AND a zwp_text_input_v3 object was
     // created for the seat (its 9-slot listener attached in the same code

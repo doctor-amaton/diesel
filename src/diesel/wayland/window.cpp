@@ -94,6 +94,11 @@ struct WaylandWindowImpl {
     std::function<void(const KeyEvent&)> key_handler;
     std::function<void(const PointerEvent&)> pointer_handler;
 
+    // D5h-3: the close-request handler (set_close_handler stores here; the
+    // xdg_toplevel.close listener invokes it). Empty = no handler = the close
+    // request is dropped (the window stays up — the hostage situation).
+    std::function<void()> close_handler;
+
     // D5d-2: the IME text-input path. The manager is bound from the registry; a
     // zwp_text_input_v3 object is created for the SEAT (get_text_input takes a
     // wl_seat, not a surface). Its listeners feed the seam by invoking the
@@ -218,8 +223,15 @@ static void xdg_toplevel_configure(void* data, xdg_toplevel*, int32_t width,
 
 // xdg_toplevel's remaining events. KWin sends configure_bounds (and may send
 // wm_capabilities); a NULL listener slot aborts libwayland 1.26, so each gets
-// a home. close would normally quit the app — for D4 there is nothing to quit.
-static void xdg_toplevel_close(void*, xdg_toplevel*) {}
+// a home. D5h-3: close now FIRES the registered close handler (the App wires it
+// to request_close), so the title-bar/taskbar close button actually quits the
+// app — it used to be a no-op ("for D4 there is nothing to quit").
+static void xdg_toplevel_close(void* data, xdg_toplevel*) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    if (impl->close_handler) {
+        impl->close_handler();
+    }
+}
 
 static void xdg_toplevel_configure_bounds(void*, xdg_toplevel*, int32_t,
                                           int32_t) {}
@@ -859,6 +871,12 @@ bool WaylandWindow::wait_for_event(int timeout_ms) {
 // invokes it when a real key event arrives from the compositor.
 void WaylandWindow::set_key_handler(std::function<void(const KeyEvent&)> handler) {
     impl_->key_handler = std::move(handler);
+}
+
+// D5h-3: store the close-request handler in the Impl. The xdg_toplevel.close
+// listener (xdg_toplevel_close) invokes it when the compositor asks to close.
+void WaylandWindow::set_close_handler(std::function<void()> handler) {
+    impl_->close_handler = std::move(handler);
 }
 
 // D5b: store the pointer handler in the Impl. The wl_pointer listener

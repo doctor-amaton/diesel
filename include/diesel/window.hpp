@@ -105,6 +105,17 @@ public:
             std::function<void(const TextInputEvent&)> handler) {
         (void)handler;
     }
+
+    // D5h-3: register the handler for a CLOSE REQUEST. The window calls it when
+    // the compositor asks the surface to close (Wayland: xdg_toplevel.close —
+    // fired by the title-bar close button, the taskbar's close, or a session
+    // logout). The App wires this to request_close() so the frame loop stops and
+    // the process can exit — the difference between a window you can close and a
+    // hostage situation. NON-PURE with a no-op default — the same pattern as the
+    // input handlers; a window with no close concept (a test fake) never calls it.
+    virtual void set_close_handler(std::function<void()> handler) {
+        (void)handler;
+    }
 };
 
 } // namespace diesel

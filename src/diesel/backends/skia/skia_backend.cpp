@@ -14,8 +14,10 @@
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
 #include "include/core/SkFont.h"
+#include "include/core/SkFontMetrics.h"
 #include "include/core/SkFontMgr.h"
 #include "include/core/SkFontStyle.h"
+#include "include/core/SkFontTypes.h"
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
@@ -69,6 +71,33 @@ sk_sp<SkTypeface> text_typeface() {
     }();
     return cached;
 }
+
+// D5h-3: install the text measurer at LOAD time. Component's Yoga measure
+// function calls text_measurer() to get a text run's glyph advance (auto-sizing);
+// with this installed the measured width is the SAME SkFont path paint_text draws
+// with, so measured width == painted width. The static initializer runs before
+// main(); the measurer is only READ during layout (runtime), so the load-order is
+// safe. A no-typeface box still measures (SkFont falls back to its default
+// metrics) — honest numbers, never a crash.
+struct TextMeasurerInstall {
+    TextMeasurerInstall() {
+        text_measurer() =
+            [](const std::string& text, float font_size) -> TextMetrics {
+                SkFont font;
+                if (sk_sp<SkTypeface> tf = text_typeface()) {
+                    font.setTypeface(tf);
+                }
+                font.setSize(font_size);
+                const SkScalar width = font.measureText(
+                    text.c_str(), text.size(), SkTextEncoding::kUTF8);
+                SkFontMetrics metrics;
+                font.getMetrics(&metrics);
+                const float height = metrics.fDescent - metrics.fAscent;
+                return {width, height};
+            };
+    }
+};
+TextMeasurerInstall k_text_measurer_install;
 
 } // namespace
 

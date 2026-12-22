@@ -264,6 +264,11 @@
       "type": "test",
       "src": ["tests/test_d5e_atspi.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5h_text_autosize": {
+      "type": "test",
+      "src": ["tests/test_d5h_text_autosize.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

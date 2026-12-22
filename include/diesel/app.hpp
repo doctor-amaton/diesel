@@ -57,6 +57,15 @@ public:
     /// Bound the frame loop to n frames (tests / headless CI). -1 = unlimited.
     void set_max_frames(int n) { max_frames_ = n; }
 
+    // D5h-3: request the app to CLOSE. Sets the close flag and wakes the frame
+    // loop, so the next iteration ends and run() returns — the process can exit.
+    // Wired to the window's close handler in run() (the title-bar/taskbar close
+    // button), and callable by an app's own logic (a quit key, a menu). Idempotent.
+    void request_close();
+
+    /// Whether a close has been requested (the frame loop checks this to stop).
+    bool close_requested() const { return close_requested_; }
+
     // D4: monitor-rate vsync. Cap the frame pacing (Hz) — for the battery
     // saver who wants to stay BELOW the panel's rate. 0 (default) = no cap;
     // pacing then targets the probed monitor refresh. The effective target is
@@ -122,6 +131,17 @@ protected:
     /// traversal. Passing a null component clears focus.
     void focus(std::shared_ptr<Component> component);
 
+    // D5h-3: the KEY INTERCEPTION seam. Called for EVERY key event BEFORE it is
+    // routed to the focused component. Return true to CONSUME the event (skip
+    // focused routing); false to let it route normally. This is where an app
+    // binds GLOBAL keys — the storybook overrides it to bind Escape/Q to
+    // request_close(). The engine stays product-agnostic: it never decides WHICH
+    // key means quit, only that an app MAY intercept before focus routing.
+    virtual bool handle_key(const KeyEvent& event) {
+        (void)event;
+        return false;
+    }
+
 private:
     // D4h: does ANY component in the tree need work this frame — dirty (needs a
     // re-render) or animating (a shader effect wants continuous frames)? The
@@ -157,6 +177,12 @@ private:
 
     // D5c-1: the component currently holding keyboard focus (null = none).
     std::shared_ptr<Component> focused_;
+
+    // D5h-3: set by request_close() (the window's close handler, a quit key, or
+    // the app's own logic); the frame loop checks it to stop. Single-threaded UI
+    // loop — no lock needed (the close handler fires during dispatch on this
+    // thread).
+    bool close_requested_ = false;
 
     std::mutex work_mutex_;
     std::condition_variable work_cv_;
