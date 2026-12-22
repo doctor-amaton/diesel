@@ -31,6 +31,23 @@ void Component::add_child(std::shared_ptr<Component> child) {
     dirty_ = true; // structure changed -> the parent needs re-layout/re-render
 }
 
+// D5i: remove every child. YGNodeRemoveAllChildren detaches each child's Yoga
+// node from this owner (clearing its owner pointer), so the two trees never
+// desync and a removed child's node is cleanly orphaned — safe to re-add later
+// (YGNodeInsertChild re-parents it) and safe to destroy (~Component's YGNodeFree
+// detaches from a now-null owner). The C++ children are released (their shared_
+// ptrs drop; the caller may still hold them). Structure changed -> dirty.
+void Component::clear_children() {
+    YGNodeRemoveAllChildren(node_);
+    for (auto& child : children_) {
+        if (child) {
+            child->parent_.reset();
+        }
+    }
+    children_.clear();
+    dirty_ = true;
+}
+
 void Component::set_width(float width) {
     YGNodeStyleSetWidth(node_, width);
     dirty_ = true;

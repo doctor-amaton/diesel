@@ -60,6 +60,17 @@ public:
     /// order). No-op if `child` is null.
     void add_child(std::shared_ptr<Component> child);
 
+    /// Remove EVERY child: empties children() and detaches each child from the
+    /// Yoga tree (YGNodeRemoveAllChildren), clearing their parent links. Marks
+    /// this component dirty (structure changed -> re-layout/re-render). The
+    /// children themselves are NOT destroyed here — the caller's shared_ptrs
+    /// keep them alive (a removed child can be re-added later). This is the
+    /// storybook shell's content-swap primitive: it keeps a canvas's identity
+    /// while replacing its content, which rebuilding the whole tree inside a
+    /// pointer handler cannot (the old tree — including the handler's own row —
+    /// would be destroyed mid-hit-test-walk).
+    void clear_children();
+
     // Minimal style setters (D1). More arrive with the compositor.
     void set_width(float width);
     void set_height(float height);

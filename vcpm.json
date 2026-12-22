@@ -279,6 +279,11 @@
       "type": "test",
       "src": ["tests/test_d5h_dpi_wayland.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5i_children": {
+      "type": "test",
+      "src": ["tests/test_d5i_children.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
