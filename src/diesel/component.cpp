@@ -48,6 +48,42 @@ void Component::clear_children() {
     dirty_ = true;
 }
 
+// D5j-1: the spring curve — ease-out-back. The recovery overshoots slightly
+// past the target then settles, which is what reads as a "spring" rather than a
+// linear fade. Returns press_amount directly: 1 at t=0 (fully depressed), 0 at
+// t=1 (at rest), dipping below 0 in between (the overshoot). c1 is the standard
+// back-easing overshoot constant; the curve is a pure function of normalized
+// time, so it is deterministic and testable (no hidden state).
+float Component::spring_curve(float t) {
+    constexpr float c1 = 1.70158f;
+    constexpr float c3 = c1 + 1.0f;
+    const float u = t - 1.0f;
+    return -c3 * u * u * u - c1 * u * u;
+}
+
+// D5j-1: advance the spring-back to time `now` (the App's shader clock). The
+// first call anchors the start (the App owns the clock, not the Component).
+// Walks the curve until t >= 1, then snaps to rest and stops animating so the
+// frame loop can idle again. Returns true while still springing.
+bool Component::advance_spring(float now) {
+    if (!springing_) {
+        return false;
+    }
+    if (spring_start_ < 0.0f) {
+        spring_start_ = now; // anchor on the first tick
+    }
+    const float t = (now - spring_start_) / spring_duration();
+    if (t >= 1.0f) {
+        press_amount_ = 0.0f;
+        springing_ = false;
+        set_animating(false); // settled: continuous frames no longer needed
+        return false;
+    }
+    press_amount_ = spring_curve(t);
+    mark_dirty(); // the depressed amount changed -> repaint this frame
+    return true;
+}
+
 void Component::set_width(float width) {
     YGNodeStyleSetWidth(node_, width);
     dirty_ = true;

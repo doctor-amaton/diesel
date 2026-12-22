@@ -58,6 +58,25 @@ void clear_dirty_tree(Component& component) {
     }
 }
 
+// D5j-1: advance the animation timelines on this frame's shader clock — the
+// AnimationRegistry seam's FIRST user. A finite animation (the press-spring)
+// needs a per-frame tick to progress; the work predicate (any_work) already
+// keeps the loop rendering while a component is animating, so ticking here is
+// the other half: the spring advances on real time and COMPLETES (its
+// advance_spring clears animating when done, so the tree can idle again — the
+// graceful-idle law holds for a finished animation). This is the v0 of the
+// registry (a tree walk consulting the per-component boolean seam); a
+// standalone registry vector lands when concurrent multi-rate animations
+// demand it (TDD law — ARCHITECTURE.md: no speculative animation engine).
+void tick_animations(Component& component, float time) {
+    if (component.is_springing()) {
+        component.advance_spring(time);
+    }
+    for (const auto& child : component.children()) {
+        tick_animations(*child, time);
+    }
+}
+
 // D4l: the damage region = the union of the DIRTY / ANIMATING components'
 // rects. This is the only region the backend redraws; everything else is
 // RETAINED on the persistent surface. D4p-1: the region uses each layer's
@@ -342,6 +361,12 @@ bool App::render_frame() {
     // run on their own clock.
     const float time = std::chrono::duration<float>(
         std::chrono::steady_clock::now() - start_time_).count();
+
+    // D5j-1: advance the animation timelines on this frame's clock BEFORE
+    // layout/render. A press-spring progresses on real time here; advance_spring
+    // marks the component dirty as it moves (so the damage region below covers
+    // it) and clears animating when the spring settles (so the loop can idle).
+    tick_animations(*root_, time);
 
     // D4k: the backend composition seam is the App's ONLY render path — the
     // App composes against Backend, never against a specific backend. Feature

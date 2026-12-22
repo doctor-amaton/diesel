@@ -272,6 +272,56 @@ public:
     void set_animating(bool animating) { animating_ = animating; dirty_ = true; }
     bool is_animating() const { return animating_; }
 
+    // D5j-1: the press-SPRING primitive — the seed of the AnimationRegistry.
+    // A button's "depressed" state (the glass inner shadow) activates
+    // INSTANTLY on press() and SPRINGS back along a bezier curve on release().
+    // The engine had is_animating (keeps the loop rendering) and a shader clock
+    // (u_time), but NO per-component animated value; press_amount IS that
+    // value, and advance_spring() walks the curve. The App's frame loop ticks
+    // every springing component each frame, so the spring animates on real
+    // time; when it completes the component stops animating and the loop idles
+    // again (the graceful-idle law holds — a finished spring costs nothing).
+    //
+    // press_amount: 0 = at rest, 1 = fully depressed. The spring curve
+    // (ease-out-back) OVERSHOOTS slightly below 0 mid-flight — the "spring" —
+    // then settles at 0. Paint clamps what it needs (an inner shadow cannot be
+    // negative); the raw value is exposed for effects that want the overshoot.
+    void press() {
+        press_amount_ = 1.0f;
+        springing_ = false;
+        set_animating(false); // a static depressed state needs no continuous frames
+    }
+
+    /// Begin the spring-back (only if depressed). The first advance_spring()
+    /// tick anchors the start time — the App owns the clock, not the Component.
+    void release() {
+        if (press_amount_ <= 0.0f) {
+            return; // nothing to spring back from
+        }
+        springing_ = true;
+        spring_start_ = -1.0f; // anchored on the first tick
+        set_animating(true);   // continuous frames until the spring settles
+    }
+
+    float press_amount() const { return press_amount_; }
+    bool is_springing() const { return springing_; }
+
+    /// The spring's length in seconds — tunable in ONE place, never a magic
+    /// number scattered through the loop (the Commander's "bezier-curve springs
+    /// back up").
+    static constexpr float spring_duration() { return 0.35f; }
+
+    /// Advance the spring to time `now` (the App's shader clock). Anchors the
+    /// start on the first call. Returns true while still springing; on
+    /// completion snaps press_amount to 0 and stops animating. The App's frame
+    /// loop calls this for every springing component each frame.
+    bool advance_spring(float now);
+
+    /// The spring curve (ease-out-back): press_amount across normalized time
+    /// t in [0,1]. 1 at t=0, 0 at t=1, overshooting slightly below 0 in
+    /// between — the spring. Non-linear by construction (a bezier, not a fade).
+    static float spring_curve(float t);
+
     // D4g: the reactive bridge. Component is a Subscriber, so an observed Signal
     // that changes calls notify() — which marks this component dirty. That is
     // "update a prop -> triggers your repaint" at the component level.
@@ -327,6 +377,9 @@ private:
     std::string effect_;          // empty SkSL = no runtime effect
     bool dirty_{true};            // fresh = needs its first render
     bool animating_{false};       // wants continuous frames (animated effect)
+    float press_amount_{0.0f};    // D5j-1: 0 = at rest, 1 = fully depressed
+    bool springing_{false};       // D5j-1: spring-back in flight
+    float spring_start_{-1.0f};   // D5j-1: spring start (anchored on first tick)
     bool focusable_{false};       // D5c-2: can take keyboard focus
     float gap_{0.0f};             // D5f-2: flex gap (mirrored onto Yoga)
     std::function<void(const PointerEvent&)> pointer_handler_; // D5b-4 input
