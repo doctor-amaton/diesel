@@ -123,6 +123,11 @@
       "type": "test",
       "src": ["tests/test_d4_eventloop.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_wake": {
+      "type": "test",
+      "src": ["tests/test_d4_wake.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

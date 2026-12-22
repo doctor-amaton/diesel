@@ -96,6 +96,26 @@ struct ScopedObservation {
     ~ScopedObservation() { ObserverContext::pop(); }
 };
 
+// The wake hook: the bridge from a reactive change to the frame loop. The App
+// installs it during run() (pointing at its signal_work) so that when a
+// component is marked dirty reactively (Component::notify), it can wake the
+// blocked idle loop IMMEDIATELY instead of waiting for the next idle timeout.
+//
+// STATIC (not thread-local) on purpose: a prop change on ANY thread must be able
+// to wake the loop thread — this is the cross-thread rendezvous (the clean
+// descendant of legacy diesel-calc's RenderScheduler::get_active()). Empty when
+// no App is running, in which case a component just marks dirty and the loop
+// picks it up on its next check.
+//
+// HONEST LIMITATION: one hook per process. Concurrent Apps would clobber each
+// other; diesel assumes a single UI loop per process (true today — one window,
+// one loop). Multi-loop wake would need per-loop hooks threaded through the
+// tree rather than a global.
+inline std::function<void()>& wake_hook() {
+    static std::function<void()> hook;
+    return hook;
+}
+
 // A callback that re-runs whenever any signal it read changes. The constructor
 // runs the callback ONCE (establishing the dependency graph); every later
 // notify() re-runs it. This is the automatic-dependency proof: the callback's

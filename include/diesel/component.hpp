@@ -110,9 +110,19 @@ public:
 
     // D4g: the reactive bridge. Component is a Subscriber, so an observed Signal
     // that changes calls notify() — which marks this component dirty. That is
-    // "update a prop -> triggers your repaint" at the component level; waking the
-    // blocked frame loop is the D4h half. Pure override of Subscriber::notify().
-    void notify() override { mark_dirty(); }
+    // "update a prop -> triggers your repaint" at the component level.
+    //
+    // D4h-2: notify() ALSO fires the wake hook (installed by App::run), so a
+    // reactive change wakes the blocked idle loop immediately instead of waiting
+    // for the next idle-timeout poll. With no App running the hook is empty and
+    // the component just marks dirty. Waking the loop is the D4h-2 half.
+    void notify() override {
+        mark_dirty();
+        auto& hook = wake_hook();
+        if (hook) {
+            hook();
+        }
+    }
 
     // Subscribe this component to a reactive prop: when `signal` changes,
     // notify() fires and marks the component dirty. The observable is recorded

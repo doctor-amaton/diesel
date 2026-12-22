@@ -4,7 +4,9 @@
 #include <diesel/scheduler.hpp>
 #include <diesel/window.hpp>
 
+#include <condition_variable>
 #include <memory>
+#include <mutex>
 
 namespace diesel {
 
@@ -77,6 +79,19 @@ private:
     // frame loop renders ONLY when this is true and idles gracefully when false.
     // Walks root_; defined in app.cpp where Component is complete.
     bool has_work() const;
+
+    // D4h-2: the reactive wake. The idle loop blocks on work_cv_ until a
+    // reactive prop change calls signal_work() (via the wake hook Component::
+    // notify fires) or the idle timeout expires. work_pending_ is the cv
+    // predicate; signal_work() sets it and notifies, wait_for_work() blocks on
+    // it. This makes the loop event-driven: a prop change wakes it at once,
+    // not on the next timer poll.
+    void signal_work();
+    void wait_for_work();
+
+    std::mutex work_mutex_;
+    std::condition_variable work_cv_;
+    bool work_pending_ = false;
 
     Window* window_ = nullptr;
     Renderer* renderer_ = nullptr;

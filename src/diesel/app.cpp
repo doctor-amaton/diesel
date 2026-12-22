@@ -45,6 +45,30 @@ void clear_dirty_tree(Component& component) {
 
 bool App::has_work() const { return root_ && any_work(*root_); }
 
+// D4h-2: signal that work is available (a reactive prop change marked something
+// dirty). Set the predicate and notify the idle loop so it wakes AT ONCE rather
+// than waiting for the next idle-timeout poll. Called from the wake hook that
+// Component::notify fires, which may be on any thread — hence the mutex.
+void App::signal_work() {
+    {
+        std::lock_guard<std::mutex> lock(work_mutex_);
+        work_pending_ = true;
+    }
+    work_cv_.notify_one();
+}
+
+// D4h-2: block the idle loop until work is signaled or the idle timeout
+// expires. The timeout keeps a bounded run from hanging on a clean tree (the
+// loop re-checks has_work() and eventually max_frames_ is reached); reactive
+// changes bypass the wait entirely via signal_work(). This is the graceful
+// idle made event-driven: wait for an event, don't spin, don't repaint.
+void App::wait_for_work() {
+    static constexpr auto kIdleTimeout = std::chrono::microseconds(16667); // ~60 FPS
+    std::unique_lock<std::mutex> lock(work_mutex_);
+    work_cv_.wait_for(lock, kIdleTimeout, [this] { return work_pending_; });
+    work_pending_ = false;
+}
+
 bool App::render_frame() {
     if (!root_ || !renderer_ || !window_) {
         return false; // nothing to render, or nowhere to render it
@@ -94,6 +118,12 @@ void App::run() {
     // gracefully instead of repainting an unchanged tree. Pacing of rendered
     // frames is delegated to the Scheduler (the vsync seam); with no Scheduler
     // we fall back to a fixed-interval sleep so the loop never spins.
+    //
+    // D4h-2: install the wake hook so a reactive prop change (Component::notify)
+    // wakes the idle loop immediately via signal_work, making the idle
+    // event-driven rather than a timer poll. Cleared on exit.
+    wake_hook() = [this] { signal_work(); };
+
     const auto frame_interval = std::chrono::microseconds(16667); // ~60 FPS
     for (int frame = 0; max_frames_ < 0 || frame < max_frames_; ++frame) {
         if (has_work()) {
@@ -104,13 +134,15 @@ void App::run() {
                 std::this_thread::sleep_for(frame_interval); // no Scheduler: stopgap
             }
         } else {
-            // Graceful idle: nothing dirty, nothing animating. Wait — do not
-            // spin, do not repaint. A reactive prop change or input event marks
-            // work and the next iteration renders. (Waking this wait
-            // event-driven, instead of polling on a timer, is the D4h-2 refinement.)
-            std::this_thread::sleep_for(frame_interval);
+            // Graceful idle (D4h-2): block until a reactive change signals work
+            // or the idle timeout expires. Wait for an event — do not spin, do
+            // not repaint. Input/resize events will join this wake path as the
+            // loop grows real event sources.
+            wait_for_work();
         }
     }
+
+    wake_hook() = nullptr; // D4h-2: clear the hook so it doesn't outlive the loop
 }
 
 } // namespace diesel
