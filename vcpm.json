@@ -264,6 +264,11 @@
       "type": "test",
       "src": ["tests/test_d5e_atspi.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5f_frontend": {
+      "type": "test",
+      "src": ["tests/test_d5f_frontend.cpp"],
+      "includeDirs": ["tools/xamlc"]
     }
   },
   "scripts": {
