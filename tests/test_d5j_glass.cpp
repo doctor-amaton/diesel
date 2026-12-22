@@ -47,7 +47,18 @@ const char* kGlassEffect =
     "                   min(local.y, u_h - local.y));\n"
     "  float inner = (1.0 - smoothstep(0.0, 5.0, edge)) * u_press;\n"
     "  col *= (1.0 - inner * 0.5);                   \n"
-    "  return vec4(clamp(col, 0.0, 1.0), 1.0);       \n"
+    // D5j-5b: ROUNDED CORNERS via a signed-distance field. The rounded-rect
+    // SDF yields coverage 1 inside the shape, 0 outside, anti-aliased at the
+    // edge; the color is premultiplied by coverage so the corners are truly
+    // transparent (the root shows through), not a dark halo.
+    "  float radius = 8.0;                           \n"
+    "  vec2 halfSize = vec2(u_w, u_h) * 0.5;         \n"
+    "  vec2 p = local - halfSize;                    \n"
+    "  vec2 q = abs(p) - halfSize + radius;          \n"
+    "  float sd = min(max(q.x, q.y), 0.0)            \n"
+    "           + length(max(q, 0.0)) - radius;      \n"
+    "  float cov = 1.0 - smoothstep(-1.0, 1.0, sd);  \n"
+    "  return vec4(clamp(col, 0.0, 1.0) * cov, cov); \n"
     "}";
 
 int luma(uint32_t p) {
@@ -135,10 +146,23 @@ int main() {
         ++failures;
     }
 
+    // D5j-5b: ROUNDED CORNERS. The REST button's extreme corner (canvas
+    // (11,11), 1px inside its (10,10) origin) lies OUTSIDE the rounded shape —
+    // the black root shows through, so it reads dark. A square glass would
+    // paint glass there (bright). This demands the SDF corner rounding.
+    const int corner = luma(at(11, 11));
+    if (corner > 30) {
+        std::fprintf(stderr,
+                     "FAIL: corner not rounded — corner luma %d should be dark "
+                     "(black root through the rounded corner), expected < 30\n",
+                     corner);
+        ++failures;
+    }
+
     if (failures == 0) {
         std::printf("test_d5j_glass: PASS (glass gradient %d>%d, depressed "
-                    "%d<%d, inner shadow bites the edge)\n",
-                    top, bottom, press_c, rest_c);
+                    "%d<%d, inner shadow bites the edge, corner %d rounded)\n",
+                    top, bottom, press_c, rest_c, corner);
     }
     return failures == 0 ? 0 : 1;
 }
