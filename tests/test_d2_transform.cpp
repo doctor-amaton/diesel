@@ -5,17 +5,17 @@
 // untransformed rect fall outside the rotated diamond. Both directions prove
 // the compositor applied the matrix, not just painted at the layout position.
 //
-// RED first: diesel::Component::set_transform does not exist yet.
+// D4k-3: the transform is set via diesel's OWN Transform type — no SkMatrix in
+// the public API. The compositor converts to the backend's matrix at draw time.
 #include <diesel/component.hpp>
 #include <diesel/compositor.hpp>
+#include <diesel/transform.hpp>
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
 #include "include/core/SkImageInfo.h"
-#include "include/core/SkMatrix.h"
 #include "include/core/SkSurface.h"
 
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
@@ -41,13 +41,9 @@ int main() {
     comp->set_width(40.0f);
     comp->set_height(40.0f);
 
-    // 45-degree rotation, row-major [c -s 0; s c 0; 0 0 1]. Applied by the
-    // compositor around the layer's center (32,32).
-    const float rad = 45.0f * 3.14159265358979323846f / 180.0f;
-    const float c = std::cos(rad);
-    const float s = std::sin(rad);
-    comp->set_transform(SkMatrix::MakeAll(c, -s, 0.0f, s, c, 0.0f, 0.0f, 0.0f,
-                                          1.0f));
+    // 45-degree rotation around the layer's center (32,32), via diesel's own
+    // Transform — [c -s; s c], the same matrix SkMatrix::MakeAll used to carry.
+    comp->set_transform(diesel::Transform::make_rotate(45.0f));
 
     root->add_child(comp);
     root->layout(64.0f, 64.0f);

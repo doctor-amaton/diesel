@@ -1,6 +1,7 @@
 #ifndef DIESEL_APP_HPP
 #define DIESEL_APP_HPP
 
+#include <diesel/backend.hpp>
 #include <diesel/scheduler.hpp>
 #include <diesel/window.hpp>
 
@@ -15,7 +16,8 @@ namespace diesel {
 // a pointer to it, so forward-declare rather than include. Component is held
 // by shared_ptr (the mounted view tree), so a forward declaration suffices in
 // the header; app.cpp includes component.hpp for the full type. Window and
-// Scheduler arrive as thin seams via the includes above.
+// Scheduler arrive as thin seams via the includes above. Backend arrives via
+// backend.hpp — the generic seam header is Skia-free.
 class Renderer;
 class Component;
 
@@ -70,6 +72,20 @@ public:
     // run() derives its pacing interval from it.
     float target_frame_rate() const;
 
+    // D4k: the backend composition seam. Inject a Backend (SkiaBackend today;
+    // any Backend tomorrow) and the App renders through it — make_surface +
+    // render + read_pixels — with NO Renderer needed. When a backend is set it
+    // takes precedence over the legacy Renderer seam; feature gating is
+    // enforced (see required_feature_level). The App never owns it.
+    void set_backend(Backend* backend) { backend_ = backend; }
+
+    /// The highest feature tier the mounted tree DEMANDS: kFlatFill for plain
+    /// fills, kTransform if any layer carries a transform, kRuntimeShader if
+    /// any layer carries a runtime shader effect. render_frame checks this
+    /// against the backend's supports() and refuses honestly when the backend
+    /// cannot serve the tree.
+    FeatureLevel required_feature_level() const;
+
 protected:
     // D3b: constructor injection. All three default to nullptr, so a headless
     // app (D3a) still constructs with App(); a D4 app injects a real
@@ -110,6 +126,12 @@ private:
     Window* window_ = nullptr;
     Renderer* renderer_ = nullptr;
     Scheduler* scheduler_ = nullptr;
+
+    // D4k: the backend composition seam (optional). When set, render_frame
+    // renders through it instead of the legacy Skia Renderer path. The App
+    // borrows it — never owns it.
+    Backend* backend_ = nullptr;
+
     int content_width_ = 0;
     int content_height_ = 0;
     int max_frames_ = -1; // -1 = unlimited (run until the process ends)

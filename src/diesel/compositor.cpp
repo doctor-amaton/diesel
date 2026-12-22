@@ -1,8 +1,10 @@
 #include <diesel/compositor.hpp>
 
 #include <diesel/component.hpp>
+#include <diesel/transform.hpp>
 
 #include "include/core/SkColor.h"
+#include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkString.h"
@@ -27,12 +29,18 @@ void draw_layer(const Component& component, SkCanvas& canvas, float time) {
     // translate(c) -> concat(M) -> translate(-c) maps the pivot (c) to itself
     // and transforms everything else around it. Children drawn inside this
     // save/restore inherit the transform, matching CSS model transforms.
-    const SkMatrix& transform = component.transform();
-    if (!transform.isIdentity()) {
+    //
+    // D4k-3: the component carries diesel's OWN Transform; convert to Skia's
+    // matrix HERE, at draw time — the backend-agnostic type stays out of the
+    // paint path's internals, so one tree serves every backend.
+    const Transform& transform = component.transform();
+    if (!transform.is_identity()) {
         const float cx = x + w / 2.0f;
         const float cy = y + h / 2.0f;
         canvas.translate(cx, cy);
-        canvas.concat(transform);
+        canvas.concat(SkMatrix::MakeAll(transform.a(), transform.c(), 0.0f,
+                                        transform.b(), transform.d(), 0.0f,
+                                        transform.e(), transform.f(), 1.0f));
         canvas.translate(-cx, -cy);
     }
 

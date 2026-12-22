@@ -1,0 +1,49 @@
+#ifndef DIESEL_SKIA_BACKEND_HPP
+#define DIESEL_SKIA_BACKEND_HPP
+
+#include <diesel/backend.hpp>
+
+#include "include/core/SkCanvas.h"
+#include "include/core/SkRefCnt.h"
+#include "include/core/SkSurface.h"
+
+namespace diesel {
+
+// A Skia-backed Surface: wraps an sk_sp<SkSurface>. Skia types live HERE and
+// only here — the generic seam (backend.hpp / feature_level.hpp) stays
+// Skia-free, so a consumer targeting a non-Skia backend never inherits Skia.
+class SkiaSurface : public Surface {
+public:
+    explicit SkiaSurface(sk_sp<SkSurface> surface);
+
+    int width() const override;
+    int height() const override;
+    void clear(uint32_t argb) override;
+    void read_pixels(uint8_t* dst, int row_bytes) override;
+
+    /// Direct access to the underlying canvas (the paint path's handle).
+    SkCanvas* canvas() const;
+
+private:
+    sk_sp<SkSurface> surface_;
+};
+
+// The current highest-tier backend: Skia. feature_level() = kRuntimeShader —
+// runtime SKSL is the CEILING of diesel's feature scale, not its floor. Every
+// lower tier (flat fills, transforms, static shaders) is a subset this backend
+// also serves; lower-tier backends (Cairo, deko3d, ...) implement the same
+// seam without ever touching these Skia types.
+class SkiaBackend : public Backend {
+public:
+    FeatureLevel feature_level() const override {
+        return FeatureLevel::kRuntimeShader;
+    }
+
+    std::unique_ptr<Surface> make_surface(int width, int height) override;
+    void render(const Component& root, Surface& surface,
+                float time = 0.0f) override;
+};
+
+} // namespace diesel
+
+#endif // DIESEL_SKIA_BACKEND_HPP

@@ -4,8 +4,7 @@
 #include <yoga/Yoga.h>
 
 #include <diesel/signal.hpp>
-
-#include "include/core/SkMatrix.h"
+#include <diesel/transform.hpp>
 
 #include <cstdint>
 #include <memory>
@@ -71,13 +70,16 @@ public:
     /// compositor's tool for overlapping layers.
     void set_absolute_position(float x, float y);
 
-    // D2b (compositor): a 2D/3D-affine transform applied around the layer's
-    // center. Default-constructed SkMatrix is the identity (no transform).
-    void set_transform(const SkMatrix& transform) {
+    // D2b (compositor): a 2D affine transform applied around the layer's
+    // center. D4k-3: diesel's OWN Transform type — the public API no longer
+    // leaks a backend's matrix (SkMatrix was the leak); the compositor
+    // converts to the backend's representation at draw time. Default-constructed
+    // Transform is the identity (no transform).
+    void set_transform(const Transform& transform) {
         transform_ = transform;
         dirty_ = true;
     }
-    const SkMatrix& transform() const { return transform_; }
+    const Transform& transform() const { return transform_; }
 
     // D2c (compositor): a per-layer SkSL shader source. Effects are DATA —
     // an editable, hot-reloadable string the compositor compiles at draw time
@@ -145,7 +147,7 @@ private:
     std::weak_ptr<Component> parent_;
     float z_{0.0f};
     uint32_t color_{0xFFFFFFFFu}; // opaque white until a paint is set
-    SkMatrix transform_;          // identity until a transform is set
+    Transform transform_;         // identity until a transform is set
     std::string effect_;          // empty SkSL = no runtime effect
     bool dirty_{true};            // fresh = needs its first render
     bool animating_{false};       // wants continuous frames (animated effect)

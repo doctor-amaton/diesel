@@ -138,6 +138,21 @@
       "type": "test",
       "src": ["tests/test_d4_vsync.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_backend": {
+      "type": "test",
+      "src": ["tests/test_d4_backend.cpp"],
+      "deps": ["diesel"]
+    },
+    "test_d4_appbackend": {
+      "type": "test",
+      "src": ["tests/test_d4_appbackend.cpp"],
+      "deps": ["diesel"]
+    },
+    "test_d4_transform": {
+      "type": "test",
+      "src": ["tests/test_d4_transform.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

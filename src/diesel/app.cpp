@@ -8,13 +8,33 @@
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkSurface.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <thread>
 #include <vector>
 
 namespace diesel {
 namespace {
+
+// D4k: walk the tree; the HIGHEST feature tier any component demands. A
+// transform demands kTransform; a runtime shader effect (SkSL source compiled
+// at draw time) demands kRuntimeShader — the ceiling. Plain fills demand
+// nothing above kFlatFill.
+FeatureLevel required_level(const Component& component) {
+    FeatureLevel level = FeatureLevel::kFlatFill;
+    if (!component.transform().is_identity()) {
+        level = FeatureLevel::kTransform;
+    }
+    if (!component.effect().empty()) {
+        level = FeatureLevel::kRuntimeShader;
+    }
+    for (const auto& child : component.children()) {
+        level = std::max(level, required_level(*child));
+    }
+    return level;
+}
 
 // D4h: walk the tree; true if ANY component is dirty (needs a re-render) or
 // animating (a shader effect wants continuous frames). This is the loop's work
@@ -44,6 +64,14 @@ void clear_dirty_tree(Component& component) {
 } // namespace
 
 bool App::has_work() const { return root_ && any_work(*root_); }
+
+// D4k: what the mounted tree demands of a backend. See required_feature_level.
+FeatureLevel App::required_feature_level() const {
+    if (!root_) {
+        return FeatureLevel::kFlatFill;
+    }
+    return required_level(*root_);
+}
 
 // D4: the frame-pacing target. Reads the END USER's probed refresh through the
 // window seam and applies the user's cap — never hardcoded to this box's panel.
@@ -95,7 +123,7 @@ void App::wait_for_work() {
 }
 
 bool App::render_frame() {
-    if (!root_ || !renderer_ || !window_) {
+    if (!root_ || !window_ || (!renderer_ && !backend_)) {
         return false; // nothing to render, or nowhere to render it
     }
     const int w = content_width_;
@@ -104,30 +132,68 @@ bool App::render_frame() {
         return false; // no content size set
     }
 
-    // Lay out the tree, then rasterize it offscreen through the renderer.
+    // Lay out the tree, then rasterize it offscreen through the render seam.
     root_->layout(static_cast<float>(w), static_cast<float>(h));
-    const auto info = SkImageInfo::MakeN32Premul(w, h);
-    auto surface = SkSurfaces::Raster(info);
-    if (!surface) {
-        return false;
-    }
-    surface->getCanvas()->clear(SK_ColorTRANSPARENT);
 
-    // D4: the shader clock — elapsed time since run() started. The Compositor
-    // binds this to u_time so effects animate on their own clock; the
+    // D4: the shader clock — elapsed time since run() started. Backends bind
+    // this to effect time uniforms so animations run on their own clock; the
     // placeholder renderer ignores it.
     const float time = std::chrono::duration<float>(
         std::chrono::steady_clock::now() - start_time_).count();
-    renderer_->render(*root_, *surface->getCanvas(), time);
 
-    // D4h: after-paint clear — the tree is now rendered and clean, so the next
-    // loop iteration idles instead of repainting an unchanged tree.
-    clear_dirty_tree(*root_);
-
-    // Read the pixels back and hand them to the window, then drain events.
     std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4);
-    surface->readPixels(info, pixels.data(), w * 4, 0, 0);
 
+    if (backend_) {
+        // D4k: the backend composition seam — the App composes against
+        // Backend, never against a specific backend. Feature gating is
+        // ENFORCED: the tree demands what it demands (required_feature_level),
+        // the backend serves what it serves (supports). An unservable tree is
+        // an honest refusal (one diagnostic, then no frame) — never a silently
+        // degraded picture.
+        const FeatureLevel required = required_feature_level();
+        if (!backend_->supports(required)) {
+            static bool warned = false;
+            if (!warned) {
+                warned = true;
+                std::fprintf(stderr,
+                             "diesel: backend cannot serve this tree "
+                             "(supports %d, tree demands %d) — refusing to "
+                             "render a degraded frame\n",
+                             static_cast<int>(backend_->feature_level()),
+                             static_cast<int>(required));
+            }
+            return false;
+        }
+        auto surface = backend_->make_surface(w, h);
+        if (!surface) {
+            return false; // allocation failed — honest null
+        }
+        surface->clear(0); // transparent backdrop
+        backend_->render(*root_, *surface, time);
+
+        // D4h: after-paint clear — the tree is now rendered and clean.
+        clear_dirty_tree(*root_);
+
+        surface->read_pixels(pixels.data(), w * 4);
+    } else {
+        // Legacy path: a raw Skia surface through the Renderer seam (kept
+        // until the Renderer seam retires into Backend in a later rung).
+        const auto info = SkImageInfo::MakeN32Premul(w, h);
+        auto surface = SkSurfaces::Raster(info);
+        if (!surface) {
+            return false;
+        }
+        surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+        renderer_->render(*root_, *surface->getCanvas(), time);
+
+        // D4h: after-paint clear — the tree is now rendered and clean, so the
+        // next loop iteration idles instead of repainting an unchanged tree.
+        clear_dirty_tree(*root_);
+
+        surface->readPixels(info, pixels.data(), w * 4, 0, 0);
+    }
+
+    // Hand the pixels to the window, then drain events.
     window_->present(pixels.data(), w, h);
     window_->dispatch();
     return true;
