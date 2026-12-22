@@ -96,6 +96,18 @@ public:
         return pointer_handler_;
     }
 
+    // D5c-1: the KEYBOARD input handler. The App routes key events to the
+    // FOCUSED component and invokes this on it — this is how a Carb text input
+    // learns a key was pressed. Empty = the component does not handle keys (the
+    // event is routed but ignored). Like set_on_pointer: imperative input, not a
+    // prop subscription.
+    void set_on_key(std::function<void(const KeyEvent&)> handler) {
+        key_handler_ = std::move(handler);
+    }
+    const std::function<void(const KeyEvent&)>& on_key() const {
+        return key_handler_;
+    }
+
     /// Take this component out of Yoga's flow and pin it at (x, y) — the
     /// compositor's tool for overlapping layers.
     void set_absolute_position(float x, float y);
@@ -194,6 +206,7 @@ private:
     bool dirty_{true};            // fresh = needs its first render
     bool animating_{false};       // wants continuous frames (animated effect)
     std::function<void(const PointerEvent&)> pointer_handler_; // D5b-4 input
+    std::function<void(const KeyEvent&)> key_handler_;         // D5c-1 input
 };
 
 } // namespace diesel

@@ -200,6 +200,20 @@ void App::dispatch_pointer(const PointerEvent& event) {
     }
 }
 
+// D5c-1: give keyboard focus to a component (null clears it). Focus is the app's
+// to set — programmatically here; D5c-2 adds clicks / Tab traversal.
+void App::focus(std::shared_ptr<Component> component) {
+    focused_ = std::move(component);
+}
+
+// D5c-1: route a key event to the FOCUSED component's handler. With no focus,
+// the event is dropped (nothing owns it yet). Tab traversal is D5c-2.
+void App::dispatch_key(const KeyEvent& event) {
+    if (focused_ && focused_->on_key()) {
+        focused_->on_key()(event);
+    }
+}
+
 bool App::render_frame() {
     if (!root_ || !window_ || !backend_) {
         return false; // nothing to render, or nowhere to render it
@@ -304,6 +318,13 @@ void App::run() {
     // tree and routes it to the component under the cursor.
     window_->set_pointer_handler([this](const PointerEvent& event) {
         dispatch_pointer(event);
+    });
+
+    // D5c-1: wire the window's key events into the App's dispatch. The handler
+    // fires when the window delivers a key event (Wayland: wl_keyboard.key);
+    // the App routes it to the focused component.
+    window_->set_key_handler([this](const KeyEvent& event) {
+        dispatch_key(event);
     });
 
     // D4: the shader clock starts now; render_frame computes elapsed time from

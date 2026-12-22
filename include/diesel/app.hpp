@@ -103,6 +103,12 @@ protected:
     /// the frame loop renders it.
     std::shared_ptr<Component> root_;
 
+    /// D5c-1: give keyboard focus to `component`. The App routes key events to
+    /// the focused component (its set_on_key handler). Focus is set by the app's
+    /// own logic — programmatically here, and (in D5c-2) by clicks / Tab
+    /// traversal. Passing a null component clears focus.
+    void focus(std::shared_ptr<Component> component);
+
 private:
     // D4h: does ANY component in the tree need work this frame — dirty (needs a
     // re-render) or animating (a shader effect wants continuous frames)? The
@@ -124,6 +130,14 @@ private:
     // handler). Registered as the window's pointer handler in run(). Keyboard
     // routing is deliberately absent: it needs focus, which is D5c.
     void dispatch_pointer(const PointerEvent& event);
+
+    // D5c-1: dispatch a KEY event — route it to the FOCUSED component (its
+    // set_on_key handler). Registered as the window's key handler in run().
+    // Tab-indexing / traversal is D5c-2; this just delivers to focused_.
+    void dispatch_key(const KeyEvent& event);
+
+    // D5c-1: the component currently holding keyboard focus (null = none).
+    std::shared_ptr<Component> focused_;
 
     std::mutex work_mutex_;
     std::condition_variable work_cv_;

@@ -223,6 +223,11 @@
       "type": "test",
       "src": ["tests/test_d5b_dispatch.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5c_focus": {
+      "type": "test",
+      "src": ["tests/test_d5c_focus.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
