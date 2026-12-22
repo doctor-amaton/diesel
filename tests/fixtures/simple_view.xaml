@@ -1,5 +1,0 @@
-<Column width="200" height="100" gap="8" color="#202020">
-  <Text text="Hello" color="#FF0000"/>
-  <Button x:Name="submit" label="Submit"/>
-  <Box width="50" height="50" color="#00FF00"/>
-</Column>

@@ -264,29 +264,6 @@
       "type": "test",
       "src": ["tests/test_d5e_atspi.cpp"],
       "deps": ["diesel"]
-    },
-    "test_d5f_frontend": {
-      "type": "test",
-      "src": ["tests/test_d5f_frontend.cpp"],
-      "includeDirs": ["tools/xamlc"]
-    },
-    "xamlc": {
-      "type": "app",
-      "src": ["tools/xamlc/*.cpp"]
-    },
-    "gen_xaml_fixtures": {
-      "type": "custom",
-      "cmd": "for f in {{in}}; do case \"$f\" in *.xaml) .build/bin/xamlc \"$f\" \".build/gen/xaml/$(basename \"$f\" .xaml).xaml.hpp\";; esac; done",
-      "inputs": ["tests/fixtures/*.xaml", ".build/bin/xamlc"],
-      "outputs": [".build/gen/xaml/simple_view.xaml.hpp"],
-      "after": ["xamlc"]
-    },
-    "test_d5f_codegen": {
-      "type": "test",
-      "src": ["tests/test_d5f_codegen.cpp"],
-      "deps": ["diesel"],
-      "includeDirs": [".build/gen/xaml"],
-      "after": ["gen_xaml_fixtures"]
     }
   },
   "scripts": {
