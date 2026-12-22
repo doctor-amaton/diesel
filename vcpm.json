@@ -304,6 +304,11 @@
       "type": "test",
       "src": ["tests/test_d5j_layer_geom.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5j_glass": {
+      "type": "test",
+      "src": ["tests/test_d5j_glass.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
