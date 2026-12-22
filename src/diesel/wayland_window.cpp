@@ -65,6 +65,7 @@ struct WaylandWindowImpl {
     int32_t phys_h_mm = 0;
     int32_t mode_w = 0;
     int32_t mode_h = 0;
+    int32_t mode_refresh_millihz = 0; // current mode's refresh (millihertz)
     float dpi = 0.0f;
 
     // The wl_shm format in use — ARGB8888 carries per-pixel alpha.
@@ -115,10 +116,13 @@ static void output_geometry(void* data, wl_output*, int32_t, int32_t,
 }
 
 static void output_mode(void* data, wl_output*, uint32_t, int32_t width,
-                        int32_t height, int32_t) {
+                        int32_t height, int32_t refresh) {
     auto* impl = static_cast<WaylandWindowImpl*>(data);
     impl->mode_w = width;
     impl->mode_h = height;
+    // The end user's panel rate, in millihertz (240000 = 240Hz). Measured,
+    // never hardcoded — refresh_rate() converts to Hz.
+    impl->mode_refresh_millihz = refresh;
     recompute_dpi(impl);
 }
 
@@ -417,6 +421,11 @@ uint32_t WaylandWindow::buffer_format() const {
 
 float WaylandWindow::fractional_scale() const {
     return impl_->fractional_scale_val;
+}
+
+float WaylandWindow::refresh_rate() const {
+    // Millihertz -> Hz. 0 when the compositor never sent a mode event.
+    return static_cast<float>(impl_->mode_refresh_millihz) / 1000.0f;
 }
 
 } // namespace diesel

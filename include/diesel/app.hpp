@@ -57,6 +57,19 @@ public:
     /// Bound the frame loop to n frames (tests / headless CI). -1 = unlimited.
     void set_max_frames(int n) { max_frames_ = n; }
 
+    // D4: monitor-rate vsync. Cap the frame pacing (Hz) — for the battery
+    // saver who wants to stay BELOW the panel's rate. 0 (default) = no cap;
+    // pacing then targets the probed monitor refresh. The effective target is
+    // min(probed refresh, cap). See target_frame_rate().
+    void set_max_frame_rate(float hz) { max_frame_rate_hz_ = hz; }
+
+    // The computed frame-pacing target in Hz: min(probed monitor refresh, cap),
+    // or a sane default when the refresh cannot be probed. NEVER hardcoded to
+    // this box's panel — it reads the end user's value through the window seam
+    // (the same law as fractional scaling). Exposed for tests/diagnostics;
+    // run() derives its pacing interval from it.
+    float target_frame_rate() const;
+
 protected:
     // D3b: constructor injection. All three default to nullptr, so a headless
     // app (D3a) still constructs with App(); a D4 app injects a real
@@ -105,6 +118,11 @@ private:
     // computes elapsed time from it and hands it to the renderer, so the
     // Compositor can bind u_time and effects animate on their own clock.
     std::chrono::steady_clock::time_point start_time_;
+
+    // D4: monitor-rate vsync. The user's frame-rate cap (Hz); 0 = no cap. The
+    // effective pacing target is min(probed refresh, this) — see
+    // target_frame_rate().
+    float max_frame_rate_hz_ = 0.0f;
 };
 
 } // namespace diesel

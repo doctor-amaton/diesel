@@ -45,6 +45,26 @@ void clear_dirty_tree(Component& component) {
 
 bool App::has_work() const { return root_ && any_work(*root_); }
 
+// D4: the frame-pacing target. Reads the END USER's probed refresh through the
+// window seam and applies the user's cap — never hardcoded to this box's panel.
+float App::target_frame_rate() const {
+    // Conservative default when the refresh can't be probed (headless / fake
+    // window). Real runs probe the actual panel rate via the window.
+    static constexpr float kDefaultFrameRateHz = 60.0f;
+
+    const float refresh = window_ ? window_->refresh_rate() : 0.0f;
+    float target = refresh;
+    // A cap (if set) pulls the target down; we never exceed the panel.
+    if (max_frame_rate_hz_ > 0.0f &&
+        (target <= 0.0f || max_frame_rate_hz_ < target)) {
+        target = max_frame_rate_hz_;
+    }
+    if (target <= 0.0f) {
+        target = kDefaultFrameRateHz;
+    }
+    return target;
+}
+
 // D4h-2: signal that work is available (a reactive prop change marked something
 // dirty). Set the predicate and notify the idle loop so it wakes AT ONCE rather
 // than waiting for the next idle-timeout poll. Called from the wake hook that
@@ -63,9 +83,14 @@ void App::signal_work() {
 // changes bypass the wait entirely via signal_work(). This is the graceful
 // idle made event-driven: wait for an event, don't spin, don't repaint.
 void App::wait_for_work() {
-    static constexpr auto kIdleTimeout = std::chrono::microseconds(16667); // ~60 FPS
+    // Idle safety-net timeout = one frame interval at the current pacing
+    // target (derived, never hardcoded). A reactive change wakes this IMMEDIATELY
+    // via signal_work; the timeout only bounds how long an idle loop re-checks
+    // for work and lets bounded test runs terminate.
+    const auto idle_timeout = std::chrono::microseconds(
+        static_cast<long>(1000000.0f / target_frame_rate()));
     std::unique_lock<std::mutex> lock(work_mutex_);
-    work_cv_.wait_for(lock, kIdleTimeout, [this] { return work_pending_; });
+    work_cv_.wait_for(lock, idle_timeout, [this] { return work_pending_; });
     work_pending_ = false;
 }
 
@@ -134,7 +159,12 @@ void App::run() {
     // event-driven rather than a timer poll. Cleared on exit.
     wake_hook() = [this] { signal_work(); };
 
-    const auto frame_interval = std::chrono::microseconds(16667); // ~60 FPS
+    // D4: monitor-rate vsync — pace to the END USER's probed refresh (capped
+    // by any user setting), never a hardcoded 60/240. The interval feeds the
+    // no-Scheduler fallback; an injected Scheduler remains the real vsync
+    // authority.
+    const auto frame_interval = std::chrono::microseconds(
+        static_cast<long>(1000000.0f / target_frame_rate()));
     for (int frame = 0; max_frames_ < 0 || frame < max_frames_; ++frame) {
         if (has_work()) {
             render_frame(); // layout + raster + present + dispatch + clear dirty

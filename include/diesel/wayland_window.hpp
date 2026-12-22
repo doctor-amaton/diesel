@@ -56,6 +56,11 @@ public:
     // the compositor did not report one or lacks the protocol.
     float fractional_scale() const;
 
+    // Refresh rate measured from wl_output's current mode — the END USER's
+    // panel rate in Hz (240 for a 240Hz monitor), never hardcoded. 0 if the
+    // compositor did not report a mode. The App's frame pacing targets this.
+    float refresh_rate() const override;
+
 private:
     WaylandWindowImpl* impl_;
 };

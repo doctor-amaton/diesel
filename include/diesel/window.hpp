@@ -26,6 +26,15 @@ public:
     // Drain pending compositor events (surface configure, wm_base ping,
     // preferred_scale) so the surface goes live and stays live.
     virtual void dispatch() = 0;
+
+    // The refresh rate of the output this window is on, in Hz — the END USER's
+    // runtime value (e.g. 240 for a 240Hz panel), read from the compositor,
+    // never hardcoded. 0.0 means unknown (no mode reported, or the platform
+    // lacks the concept). The App's frame pacing targets this (capped by any
+    // user setting) — the same "read the end user's value, never this box's"
+    // law as fractional scaling. Non-pure with a 0.0 default so window fakes
+    // are undisturbed.
+    virtual float refresh_rate() const { return 0.0f; }
 };
 
 } // namespace diesel

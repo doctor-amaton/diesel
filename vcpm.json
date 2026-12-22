@@ -133,6 +133,11 @@
       "type": "test",
       "src": ["tests/test_d4_realrender.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_vsync": {
+      "type": "test",
+      "src": ["tests/test_d4_vsync.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

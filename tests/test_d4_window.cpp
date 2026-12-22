@@ -89,10 +89,21 @@ int main() {
         ++failures;
     }
 
+    // Refresh rate MEASURED from wl_output's current mode — the END USER's panel
+    // rate in Hz, never hardcoded (the same "read the end user's value" law).
+    // The frame loop paces to this. Assert it was actually read (> 0); the PASS
+    // line prints it so it can be eyeballed against the user's actual panel.
+    const float refresh = window.refresh_rate();
+    if (refresh <= 0.0f) {
+        std::fprintf(stderr, "FAIL: refresh rate was not measured (<= 0)\n");
+        ++failures;
+    }
+
     if (failures == 0) {
         std::printf("test_d4_window: PASS (transparent window presented the "
-                    "offscreen buffer, DPI + fractional scale measured; "
-                    "fractional scale = %.4f)\n", fscale);
+                    "offscreen buffer, DPI + fractional scale + refresh measured; "
+                    "fractional scale = %.4f, refresh = %.1f Hz)\n",
+                    fscale, refresh);
     }
     return failures == 0 ? 0 : 1;
 }
