@@ -47,6 +47,20 @@ public:
     void set_height(float height);
     void set_flex_grow(float grow);
 
+    // D5f-2: flex DIRECTION + GAP — the XAML dialect's Column/Row element
+    // names encode direction (they lower to this); gap is the spacing between
+    // children along the main axis. The gap is applied to BOTH Yoga gutters:
+    // for a single-axis flex container the cross-axis gap is inert, so ONE
+    // setter serves Column and Row alike (the legacy diesel-calc precedent —
+    // proven in its UI, never re-derived). Semantics -> Yoga, dirty on set.
+    void set_direction(YGFlexDirection direction);
+    YGFlexDirection direction() const {
+        return YGNodeStyleGetFlexDirection(node_);
+    }
+
+    void set_gap(float gap);
+    float gap() const { return gap_; }
+
     /// Compute layout for this subtree. `width`/`height` are the available
     /// space in px; read the computed bounds back via x()/y()/width()/height().
     void layout(float width, float height);
@@ -260,6 +274,7 @@ private:
     bool dirty_{true};            // fresh = needs its first render
     bool animating_{false};       // wants continuous frames (animated effect)
     bool focusable_{false};       // D5c-2: can take keyboard focus
+    float gap_{0.0f};             // D5f-2: flex gap (mirrored onto Yoga)
     std::function<void(const PointerEvent&)> pointer_handler_; // D5b-4 input
     std::function<void(const KeyEvent&)> key_handler_;         // D5c-1 input
     std::function<void(const TextInputEvent&)>

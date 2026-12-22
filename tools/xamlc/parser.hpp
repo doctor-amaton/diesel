@@ -276,12 +276,16 @@ private:
 /// containers).
 inline Schema default_schema() {
     Schema schema;
+    // D5f-2: containers carry `color` (the fixture demands it — a Box with no
+    // fill is invisible; TDD law: the test demanded the field first).
     schema.elements.emplace_back(
-        "Column", std::vector<std::string>{"width", "height", "flex_grow", "gap"});
+        "Column",
+        std::vector<std::string>{"width", "height", "flex_grow", "gap", "color"});
     schema.elements.emplace_back(
-        "Row", std::vector<std::string>{"width", "height", "flex_grow", "gap"});
+        "Row",
+        std::vector<std::string>{"width", "height", "flex_grow", "gap", "color"});
     schema.elements.emplace_back(
-        "Box", std::vector<std::string>{"width", "height", "flex_grow"});
+        "Box", std::vector<std::string>{"width", "height", "flex_grow", "color"});
     schema.elements.emplace_back(
         "Text", std::vector<std::string>{"text", "color"});
     schema.elements.emplace_back(

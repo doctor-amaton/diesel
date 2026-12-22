@@ -40,6 +40,23 @@ void Component::set_flex_grow(float grow) {
     dirty_ = true;
 }
 
+// D5f-2: the XAML dialect's Column/Row lower to the flex direction; gap is
+// applied to BOTH Yoga gutters (YGGutterAll — for a single-axis flex container
+// the cross-axis gap is inert, so one setter serves both directions; the
+// legacy diesel-calc precedent). The member mirrors the gap because
+// YGNodeStyleGetGap's YGGutterAll readback is not part of Yoga's documented
+// contract — the member is the total read.
+void Component::set_direction(YGFlexDirection direction) {
+    YGNodeStyleSetFlexDirection(node_, direction);
+    dirty_ = true;
+}
+
+void Component::set_gap(float gap) {
+    gap_ = gap;
+    YGNodeStyleSetGap(node_, YGGutterAll, gap);
+    dirty_ = true;
+}
+
 void Component::layout(float width, float height) {
     YGNodeCalculateLayout(node_, width, height, YGDirectionLTR);
 }
