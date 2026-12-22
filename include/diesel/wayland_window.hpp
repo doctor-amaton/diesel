@@ -92,6 +92,25 @@ public:
     // testable contract (see test_d5b_wayland_input).
     bool input_bound() const;
 
+    // D5d-2: register the handler for IME text composition (the Window seam's
+    // virtual, overridden here to STORE the handler in the Impl — the
+    // zwp_text_input_v3 listeners invoke it when a composition event arrives).
+    void set_text_input_handler(
+            std::function<void(const TextInputEvent&)> handler) override;
+
+    // D5d-2: whether the IME path is bound — true once
+    // zwp_text_input_manager_v3 is bound AND a zwp_text_input_v3 object was
+    // created for the seat (its 9-slot listener attached in the same code
+    // path). The STRUCTURAL proof that compositor IME input can reach the seam
+    // (see test_d5d_ime_wayland).
+    bool text_input_bound() const;
+
+    // D5d-2: whether the compositor OFFERS the IME protocol — true once
+    // zwp_text_input_manager_v3 is bound. Distinct from text_input_bound():
+    // the protocol is optional, so a compositor without the manager can never
+    // bind a text-input object (the structural test skips there, honestly).
+    bool text_input_supported() const;
+
 private:
     WaylandWindowImpl* impl_;
 };

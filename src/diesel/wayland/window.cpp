@@ -19,6 +19,7 @@
 #include <wayland-client.h>
 #include "xdg-shell.h"
 #include "fractional-scale-v1.h"
+#include "text-input-unstable-v3.h"
 
 #include <sys/mman.h>
 #include <unistd.h>
@@ -93,6 +94,14 @@ struct WaylandWindowImpl {
     std::function<void(const KeyEvent&)> key_handler;
     std::function<void(const PointerEvent&)> pointer_handler;
 
+    // D5d-2: the IME text-input path. The manager is bound from the registry; a
+    // zwp_text_input_v3 object is created for the SEAT (get_text_input takes a
+    // wl_seat, not a surface). Its listeners feed the seam by invoking the
+    // registered text-input handler. Empty handler = event dropped.
+    zwp_text_input_manager_v3* text_input_manager = nullptr;
+    zwp_text_input_v3* text_input = nullptr;
+    std::function<void(const TextInputEvent&)> text_input_handler;
+
     // Last pointer position in surface-local coordinates, tracked from
     // wl_pointer.motion/enter. A wl_pointer.button event carries NO position (the
     // protocol says "the location of the click is given by the last motion"), so
@@ -116,6 +125,11 @@ struct WaylandWindowImpl {
         if (pointer) wl_pointer_destroy(pointer);
         if (keyboard) wl_keyboard_destroy(keyboard);
         if (seat) wl_seat_destroy(seat);
+        // D5d-2: release the text-input objects before the display disconnects.
+        if (text_input) zwp_text_input_v3_destroy(text_input);
+        if (text_input_manager) {
+            zwp_text_input_manager_v3_destroy(text_input_manager);
+        }
         if (surface) wl_surface_destroy(surface);
         if (output) wl_output_destroy(output);
         if (wm_base) xdg_wm_base_destroy(wm_base);
@@ -373,6 +387,11 @@ static const struct wl_pointer_listener kPointerListener = {
     pointer_warp                     // warp
 };
 
+// D5d-2: forward declaration — defined after the text-input listener (it
+// attaches kTextInputListener), but seat_capabilities needs it when the seat
+// arrives before the manager.
+static void ensure_text_input(WaylandWindowImpl* impl);
+
 // wl_seat.capabilities: which input devices this seat has. Create the
 // keyboard/pointer ONLY when the seat offers the capability (protocol-correct),
 // and attach their listeners in the same code path — so input_bound() being true
@@ -392,6 +411,9 @@ static void seat_capabilities(void* data, wl_seat* seat, uint32_t capabilities) 
             wl_pointer_add_listener(impl->pointer, &kPointerListener, impl);
         }
     }
+    // D5d-2: the seat is now bound — if the text-input manager already arrived
+    // (registry order is compositor-chosen), pair them into a text-input object.
+    ensure_text_input(impl);
 }
 
 // wl_seat.name: the seat's identifier. Not consumed for D5b (single-seat);
@@ -402,6 +424,116 @@ static const struct wl_seat_listener kSeatListener = {
     seat_capabilities, // capabilities
     seat_name          // name
 };
+
+// zwp_text_input_v3.enter: the seat's text-input focus arrived on this surface.
+// Enable + commit — the protocol requires an enable on every focus change, and
+// the request resets all prior state. We do NOT set_surrounding_text yet: the
+// protocol says a client UNAWARE of the text around the cursor must not issue
+// the request (signalling lack of support); D5d-3 routes composition to the
+// focused component and will supply the surrounding text then.
+static void text_input_enter(void* data, zwp_text_input_v3* text_input,
+                             wl_surface* surface) {
+    (void)data;
+    (void)surface;
+    zwp_text_input_v3_enable(text_input);
+    zwp_text_input_v3_commit(text_input);
+}
+
+// zwp_text_input_v3.leave: focus left this surface. Disable + commit — the
+// client should reset any preedit (the seam's router sees the empty state on
+// the next event). The protocol says the compositor may ignore post-leave
+// requests until the next enter; sending disable is still the correct,
+// harmless response.
+static void text_input_leave(void* data, zwp_text_input_v3* text_input,
+                             wl_surface* surface) {
+    (void)data;
+    (void)surface;
+    zwp_text_input_v3_disable(text_input);
+    zwp_text_input_v3_commit(text_input);
+}
+
+// zwp_text_input_v3.preedit_string: the composition in progress changed (e.g.
+// the pinyin being typed). `text` may be NULL (empty preedit — the composition
+// was cleared). Delivered through the seam as a TextInputEvent with ONLY the
+// preedit set; the committed field stays empty (the D5d-1 contract). Cursor
+// begin/end are not consumed here — preedit rendering is a later refinement.
+static void text_input_preedit_string(void* data, zwp_text_input_v3*,
+                                      const char* text, int32_t, int32_t) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    if (impl->text_input_handler) {
+        impl->text_input_handler(TextInputEvent{text ? text : "", ""});
+    }
+}
+
+// zwp_text_input_v3.commit_string: text the IME finalized (e.g. the hanzi).
+// `text` may be NULL (empty commit). Delivered through the seam as a
+// TextInputEvent with ONLY the committed set — the router inserts it and
+// clears the preedit.
+static void text_input_commit_string(void* data, zwp_text_input_v3*,
+                                     const char* text) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    if (impl->text_input_handler) {
+        impl->text_input_handler(TextInputEvent{"", text ? text : ""});
+    }
+}
+
+// zwp_text_input_v3.delete_surrounding_text: the IME asks to delete text
+// around the cursor (backspace inside a composition). Not consumed for D5d-2
+// (no focused text component yet); a no-op that keeps the slot non-NULL.
+static void text_input_delete_surrounding_text(void*, zwp_text_input_v3*,
+                                               uint32_t, uint32_t) {}
+
+// zwp_text_input_v3.done: the double-buffered state (committed text, etc.)
+// applies. Not consumed for D5d-2 — events are delivered as they arrive; the
+// router (D5d-3) treats each event immediately. No-op, slot non-NULL.
+static void text_input_done(void*, zwp_text_input_v3*, uint32_t) {}
+
+// zwp_text_input_v3 v2 extras (action/language/preedit_hint): not consumed for
+// D5d-2; no-ops that keep every slot non-NULL — KWin advertises the manager at
+// v2, so these events may arrive.
+static void text_input_action(void*, zwp_text_input_v3*, uint32_t, uint32_t) {}
+
+static void text_input_language(void*, zwp_text_input_v3*, const char*) {}
+
+static void text_input_preedit_hint(void*, zwp_text_input_v3*, uint32_t,
+                                    uint32_t, uint32_t) {}
+
+// All 9 slots non-NULL — the libwayland 1.26 abort law (a NULL slot kills the
+// process the instant that event arrives).
+static const struct zwp_text_input_v3_listener kTextInputListener = {
+    text_input_enter,                  // enter
+    text_input_leave,                  // leave
+    text_input_preedit_string,         // preedit_string
+    text_input_commit_string,          // commit_string
+    text_input_delete_surrounding_text, // delete_surrounding_text
+    text_input_done,                   // done
+    text_input_action,                 // action (v2)
+    text_input_language,               // language (v2)
+    text_input_preedit_hint            // preedit_hint (v2)
+};
+
+// D5d-2: create the zwp_text_input_v3 object for the seat IF both the manager
+// and the seat are bound and no text-input object exists yet. Called from BOTH
+// the registry_global (manager-arrives-second) and seat_capabilities
+// (seat-arrives-second) paths — the globals arrive in compositor-chosen order,
+// so whichever lands second completes the pairing. Guarded against duplicates
+// (a later capabilities event must not spawn a second object).
+static void ensure_text_input(WaylandWindowImpl* impl) {
+    if (impl->text_input || !impl->text_input_manager || !impl->seat) {
+        return;
+    }
+    impl->text_input = zwp_text_input_manager_v3_get_text_input(
+        impl->text_input_manager, impl->seat);
+    if (impl->text_input) {
+        // STATIC storage duration is mandatory (the listener is stored as a
+        // pointer, no copy) — the same law as wl_output/wl_seat. EVERY slot of
+        // the 9-event listener gets a handler: libwayland 1.26 aborts on a NULL
+        // slot, and KWin advertises the manager at v2, so action/language/
+        // preedit_hint events may arrive.
+        zwp_text_input_v3_add_listener(impl->text_input, &kTextInputListener,
+                                       impl);
+    }
+}
 
 static void registry_global(void* data, wl_registry* registry, uint32_t name,
                             const char* interface, uint32_t version) {
@@ -475,6 +607,23 @@ static void registry_global(void* data, wl_registry* registry, uint32_t name,
             // STATIC storage duration is mandatory (wl_seat_add_listener stores
             // the listener pointer, no copy) — the same law as wl_output.
             wl_seat_add_listener(impl->seat, &kSeatListener, impl);
+        }
+        // D5d-2: the seat is bound — if the text-input manager already arrived,
+        // pair them now (whichever global lands second completes the pair).
+        ensure_text_input(impl);
+    } else if (std::strcmp(interface,
+                           zwp_text_input_manager_v3_interface.name) == 0) {
+        // D5d-2: the IME manager. Bind at v2 (KWin advertises v2; clamped to
+        // whatever the compositor offers). The manager has no events — requests
+        // only — so NO listener. The text-input object is created for the seat
+        // (get_text_input takes a wl_seat, not a surface).
+        impl->text_input_manager =
+            static_cast<zwp_text_input_manager_v3*>(
+                wl_registry_bind(registry, name,
+                                 &zwp_text_input_manager_v3_interface,
+                                 version < 2 ? version : 2));
+        if (impl->text_input_manager) {
+            ensure_text_input(impl);
         }
     }
 }
@@ -723,6 +872,29 @@ void WaylandWindow::set_pointer_handler(
 // "bound" guarantees "listening").
 bool WaylandWindow::input_bound() const {
     return impl_->keyboard != nullptr && impl_->pointer != nullptr;
+}
+
+// D5d-2: store the text-input handler in the Impl. The zwp_text_input_v3
+// listeners (text_input_preedit_string / text_input_commit_string) invoke it
+// when a real composition event arrives from the compositor.
+void WaylandWindow::set_text_input_handler(
+        std::function<void(const TextInputEvent&)> handler) {
+    impl_->text_input_handler = std::move(handler);
+}
+
+// D5d-2: true once zwp_text_input_manager_v3 is bound AND a zwp_text_input_v3
+// object was created for the seat (ensure_text_input attaches the 9-slot
+// listener in the same code path, so "bound" guarantees "listening").
+bool WaylandWindow::text_input_bound() const {
+    return impl_->text_input != nullptr;
+}
+
+// D5d-2: true once zwp_text_input_manager_v3 is bound — the compositor
+// OFFERS the IME protocol. Distinct from text_input_bound(): a compositor that
+// lacks the manager can never bind a text-input object, and the structural
+// test skips honestly there (the protocol is optional).
+bool WaylandWindow::text_input_supported() const {
+    return impl_->text_input_manager != nullptr;
 }
 
 } // namespace diesel
