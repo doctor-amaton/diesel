@@ -43,9 +43,10 @@ public:
         return delegate_.make_surface(w, h);
     }
     void render(const diesel::Component& root, diesel::Surface& surface,
-                float time, std::optional<diesel::Rect> damage) override {
+                float time, std::optional<diesel::Rect> damage,
+                float pixel_ratio) override {
         last_damage = damage;
-        delegate_.render(root, surface, time, damage);
+        delegate_.render(root, surface, time, damage, pixel_ratio);
     }
     std::optional<diesel::Rect> last_damage;
 

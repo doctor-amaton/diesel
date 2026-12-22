@@ -57,9 +57,18 @@ public:
     /// repaint). A backend serving the retained model redraws ONLY the layers
     /// intersecting `damage` and retains the rest of the surface; the App
     /// computes `damage` as the union of the dirty/animating layers' rects.
+    /// `damage` is in the tree's LOGICAL coordinates.
+    ///
+    /// D5h-4: `pixel_ratio` is the device scale (from the window). The tree is
+    /// laid out at LOGICAL size; `surface` is PHYSICAL (logical x ratio). The
+    /// backend scales the canvas by `pixel_ratio` so the logical tree maps onto
+    /// the physical surface 1:1 — the compositor then displays it without
+    /// upscaling (the blurry-text fix). 1.0 (default) = no scaling, logical ==
+    /// physical (every pre-D5h-4 caller and headless test is undisturbed).
     virtual void render(const Component& root, Surface& surface,
                         float time = 0.0f,
-                        std::optional<Rect> damage = std::nullopt) = 0;
+                        std::optional<Rect> damage = std::nullopt,
+                        float pixel_ratio = 1.0f) = 0;
 
     virtual ~Backend() = default;
 };

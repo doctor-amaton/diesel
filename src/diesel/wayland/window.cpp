@@ -20,12 +20,14 @@
 #include "xdg-shell.h"
 #include "fractional-scale-v1.h"
 #include "text-input-unstable-v3.h"
+#include "viewporter.h"
 
 #include <sys/mman.h>
 #include <unistd.h>
 #include <fcntl.h>
 #include <poll.h>
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
@@ -51,6 +53,21 @@ struct WaylandWindowImpl {
     wp_fractional_scale_v1* fractional_scale_obj = nullptr;
     uint32_t preferred_scale_raw = 0; // numerator; denominator is 120 per protocol
     float fractional_scale_val = 0.0f; // preferred_scale_raw / 120
+
+    // D5h-4: the viewporter (wp_viewporter -> wp_viewport). This is the OTHER
+    // half of fractional-scale rendering. wp_fractional_scale_v1 tells the
+    // client the PREFERRED scale; wp_viewport tells the compositor the LOGICAL
+    // surface size so it sizes the WINDOW from that — never from the buffer's
+    // pixel count. Without it, a physical-resolution buffer (logical x scale)
+    // makes the compositor resize the window to the buffer, and the App adopts
+    // the grown configure -> a compounding resize loop. Optional: bound only if
+    // the compositor offers it; pixel_ratio() gates on it (no viewport = no
+    // physical rendering = no loop). last_dst_* tracks the destination we last
+    // set so a steady state does not re-issue the request every frame.
+    wp_viewporter* viewporter = nullptr;
+    wp_viewport* viewport = nullptr;
+    int32_t last_dst_w = -1;
+    int32_t last_dst_h = -1;
 
     // The toplevel surface chain: wl_surface -> xdg_surface -> xdg_toplevel.
     wl_surface* surface = nullptr;
@@ -125,6 +142,14 @@ struct WaylandWindowImpl {
         }
         if (fractional_scale_manager) {
             wp_fractional_scale_manager_v1_destroy(fractional_scale_manager);
+        }
+        // D5h-4: release the viewport (a surface extension) before the surface,
+        // then the manager.
+        if (viewport) {
+            wp_viewport_destroy(viewport);
+        }
+        if (viewporter) {
+            wp_viewporter_destroy(viewporter);
         }
         // D5b: release the input objects before the display disconnects.
         if (pointer) wl_pointer_destroy(pointer);
@@ -609,6 +634,13 @@ static void registry_global(void* data, wl_registry* registry, uint32_t name,
                 wl_registry_bind(registry, name,
                                  &wp_fractional_scale_manager_v1_interface,
                                  version < 1 ? version : 1));
+    } else if (std::strcmp(interface, wp_viewporter_interface.name) == 0) {
+        // D5h-4: the viewporter — the other half of fractional-scale rendering.
+        // Bound if the compositor offers it; create() then requests a per-surface
+        // viewport. No listener — the manager has requests only, no events.
+        impl->viewporter = static_cast<wp_viewporter*>(
+            wl_registry_bind(registry, name, &wp_viewporter_interface,
+                             version < 1 ? version : 1));
     } else if (std::strcmp(interface, wl_seat_interface.name) == 0) {
         // D5b: bind the seat. Its capabilities event spawns wl_keyboard +
         // wl_pointer (seat_capabilities above). Bind at v1: capabilities is all
@@ -698,6 +730,18 @@ bool WaylandWindow::create(int, int) {
         }
     }
 
+    // D5h-4: a viewport for the surface — the other half of fractional-scale
+    // rendering. It lets the client declare the LOGICAL surface size
+    // (wp_viewport.set_destination) while submitting a PHYSICAL-resolution
+    // buffer (logical x scale). Without it the compositor infers the window
+    // size from the buffer's pixel count and resize-loops at fractional scale.
+    // Optional — only if the compositor offered the viewporter global. Created
+    // before the commit + roundtrip below so it is live for the first present.
+    if (impl->viewporter) {
+        impl->viewport =
+            wp_viewporter_get_viewport(impl->viewporter, impl->surface);
+    }
+
     impl->xdg_surf = xdg_wm_base_get_xdg_surface(impl->wm_base,
                                                     impl->surface);
     static const struct xdg_surface_listener kXdgSurfaceListener = {
@@ -781,6 +825,32 @@ bool WaylandWindow::present(const uint8_t* pixels, int width, int height) {
         return false;
     }
 
+    // D5h-4: the fractional-scale viewport. width/height here are the PHYSICAL
+    // buffer size (logical x pixel_ratio). Tell the compositor the LOGICAL
+    // surface size (physical / scale) via wp_viewport.set_destination, so it
+    // sizes the WINDOW from the logical geometry and NEVER from the buffer's
+    // pixel count — that is what breaks the resize loop (a physical buffer with
+    // no viewport makes the compositor grow the window to the buffer, the App
+    // adopts the grown configure, and it compounds). Per the protocol,
+    // wl_surface buffer_scale stays 1. Only when there is a real scale to
+    // express AND a viewport to carry it; only re-issued when the logical size
+    // changes, so a steady state is a no-op rather than a per-frame request.
+    if (impl->viewport && impl->fractional_scale_val > 0.0f &&
+        impl->fractional_scale_val != 1.0f) {
+        const int32_t logical_w = static_cast<int32_t>(std::lround(
+            static_cast<double>(width) /
+            static_cast<double>(impl->fractional_scale_val)));
+        const int32_t logical_h = static_cast<int32_t>(std::lround(
+            static_cast<double>(height) /
+            static_cast<double>(impl->fractional_scale_val)));
+        if (logical_w > 0 && logical_h > 0 &&
+            (logical_w != impl->last_dst_w || logical_h != impl->last_dst_h)) {
+            wp_viewport_set_destination(impl->viewport, logical_w, logical_h);
+            impl->last_dst_w = logical_w;
+            impl->last_dst_h = logical_h;
+        }
+    }
+
     wl_surface_attach(impl->surface, impl->buffer, 0, 0);
     wl_surface_damage_buffer(impl->surface, 0, 0, width, height);
     wl_surface_commit(impl->surface);
@@ -840,6 +910,27 @@ bool WaylandWindow::content_size(int& width, int& height) const {
     width = impl_->configured_w;
     height = impl_->configured_h;
     return true;
+}
+
+// D5h-4: the device pixel ratio IS the compositor's fractional scale — the same
+// measured value fractional_scale() reports (preferred_scale / 120). A surface
+// with no reported scale (1:1 display, or no fractional-scale protocol) is 1.0:
+// logical == physical, no upscaling. The App multiplies the LOGICAL content size
+// by this to render at PHYSICAL resolution, so the compositor displays the
+// buffer 1:1 instead of upscaling it (the blurry-text fix).
+//
+// GATED on the viewport: fractional-scale rendering is only safe when the
+// viewporter can carry the logical surface size to the compositor. Without a
+// viewport, a physical buffer would make the compositor size the window from the
+// buffer's pixel count and resize-loop (the App adopts the grown configure). So
+// no viewport -> 1.0 -> the App renders at LOGICAL size: stable, and merely soft
+// at fractional scale. Graceful degradation, never a loop.
+float WaylandWindow::pixel_ratio() const {
+    if (!impl_->viewport) {
+        return 1.0f;
+    }
+    return impl_->fractional_scale_val > 0.0f ? impl_->fractional_scale_val
+                                              : 1.0f;
 }
 
 // D4o: the idle-wake, Wayland-idiomatic. poll(2) on the wl_display fd is a

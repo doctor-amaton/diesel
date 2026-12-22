@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <thread>
@@ -322,7 +323,18 @@ bool App::render_frame() {
         return false; // no content size set
     }
 
-    // Lay out the tree, then rasterize it offscreen through the backend seam.
+    // D5h-4: w/h are the LOGICAL content size — what the tree lays out at and
+    // what the xaml declares. The window reports the device pixel ratio; the
+    // SURFACE is rendered at PHYSICAL resolution (logical x ratio) so the
+    // compositor displays the buffer 1:1 instead of UPSCALING a low-res one
+    // (the blurry-text fix). A headless/fake window reports 1.0, so physical ==
+    // logical and every pre-D5h-4 path is byte-identical.
+    const float pixel_ratio = window_->pixel_ratio();
+    const int pw = static_cast<int>(std::lround(w * pixel_ratio));
+    const int ph = static_cast<int>(std::lround(h * pixel_ratio));
+
+    // Lay out the tree at the LOGICAL size; the backend scales the canvas by
+    // pixel_ratio so the logical tree maps onto the physical surface.
     root_->layout(static_cast<float>(w), static_cast<float>(h));
 
     // D4: the shader clock — elapsed time since run() started. Backends that
@@ -354,9 +366,11 @@ bool App::render_frame() {
     // D4l: the PERSISTENT (retained) surface — created once (first frame or
     // resize), reused across frames. No per-frame reallocation: the backend
     // redraws only the damage region and RETAINS the rest.
+    // D5h-4: the surface is PHYSICAL (pw x ph), so the retained-surface check
+    // compares against the physical size — not the logical one.
     bool surface_fresh = false;
-    if (!surface_ || surface_->width() != w || surface_->height() != h) {
-        surface_ = backend_->make_surface(w, h);
+    if (!surface_ || surface_->width() != pw || surface_->height() != ph) {
+        surface_ = backend_->make_surface(pw, ph);
         if (!surface_) {
             return false; // allocation failed — honest null
         }
@@ -367,23 +381,30 @@ bool App::render_frame() {
     // has nothing retained -> FULL repaint (even for CLEAN layers, or the
     // window blanks). Otherwise the damage is the union of the dirty/animating
     // layers' rects — dirty-only re-rendering.
+    // The damage region is in the tree's LOGICAL coords (compute_damage walks
+    // the layout bounds); the backend scales it by pixel_ratio. A fresh surface
+    // full-repaints the whole LOGICAL extent (the scale maps it to the whole
+    // physical surface).
     const Rect damage =
         surface_fresh
             ? Rect::make_xywh(0.0f, 0.0f, static_cast<float>(w),
                               static_cast<float>(h))
             : compute_damage(*root_, 0.0f, 0.0f);
 
-    backend_->render(*root_, *surface_, time, damage);
+    backend_->render(*root_, *surface_, time, damage, pixel_ratio);
 
     // D4h: after-paint clear — the tree is now rendered and clean, so the next
     // loop iteration idles instead of repainting an unchanged tree.
     clear_dirty_tree(*root_);
 
-    std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4);
-    surface_->read_pixels(pixels.data(), w * 4);
+    // D5h-4: read back + present the PHYSICAL buffer (pw x ph) — the compositor
+    // displays it 1:1, no upscaling. (The logical w/h sized the layout; the
+    // physical pw/ph size the pixels.)
+    std::vector<uint8_t> pixels(static_cast<size_t>(pw) * ph * 4);
+    surface_->read_pixels(pixels.data(), pw * 4);
 
     // Hand the pixels to the window, then drain events.
-    window_->present(pixels.data(), w, h);
+    window_->present(pixels.data(), pw, ph);
     window_->dispatch();
     return true;
 }

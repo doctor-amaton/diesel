@@ -64,8 +64,16 @@ public:
     // Content size measured from xdg_toplevel's configure event — the surface
     // size the compositor gave the window. Returns false if no configure has
     // arrived yet (or it reported a non-positive size). The App renders at this
-    // size; a change here is a RESIZE event.
+    // size; a change here is a RESIZE event. NOTE: configure reports the
+    // LOGICAL size; pixel_ratio() carries the device scale to reach physical.
     bool content_size(int& width, int& height) const override;
+
+    // D5h-4: the device pixel ratio — the compositor's fractional scale
+    // (wp_fractional_scale_v1.preferred_scale / 120), which is the SAME measured
+    // value fractional_scale() reports. 1.0 when the compositor reports no scale
+    // (a 1:1 display or no fractional-scale protocol). The App multiplies the
+    // logical content size by this to render at PHYSICAL resolution.
+    float pixel_ratio() const override;
 
     // D4o: the idle-wake, Wayland-idiomatic. Blocks on the wl_display fd via
     // poll(2) — the kernel puts the thread to sleep and INTERRUPTS it the instant

@@ -70,8 +70,11 @@ public:
     }
 
     std::unique_ptr<Surface> make_surface(int width, int height) override;
+    // D5h-4: pixel_ratio scales the canvas so the LOGICAL tree maps onto the
+    // PHYSICAL surface 1:1 (the blurry-text fix). 1.0 = no scaling.
     void render(const Component& root, Surface& surface, float time = 0.0f,
-                std::optional<Rect> damage = std::nullopt) override;
+                std::optional<Rect> damage = std::nullopt,
+                float pixel_ratio = 1.0f) override;
 };
 
 } // namespace diesel

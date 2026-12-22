@@ -258,7 +258,7 @@ std::unique_ptr<Surface> SkiaBackend::make_surface(int width, int height) {
 }
 
 void SkiaBackend::render(const Component& root, Surface& surface, float time,
-                         std::optional<Rect> damage) {
+                         std::optional<Rect> damage, float pixel_ratio) {
     // The seam is typed Surface&; the paint path needs the Skia canvas. Check
     // the concrete type honestly (dynamic_cast) rather than blind-casting —
     // a foreign Surface here is a contract violation, and we say so.
@@ -268,15 +268,34 @@ void SkiaBackend::render(const Component& root, Surface& surface, float time,
                      "SkiaBackend::render: surface is not a SkiaSurface\n");
         return;
     }
+    SkCanvas* canvas = skia->canvas();
+
+    // D5h-4: DPI-aware rendering. The tree is laid out at LOGICAL size; the
+    // surface is PHYSICAL (logical x pixel_ratio). Scale the canvas so the
+    // logical tree maps onto the physical surface 1:1 — the compositor then
+    // displays the buffer WITHOUT upscaling it (the blurry-text fix). The
+    // damage region and every layer bound stay in LOGICAL coords; the scale
+    // maps them. save/restore brackets the whole pass so the scale does NOT
+    // accumulate across frames — the surface is retained and the canvas CTM
+    // persists, so an unbalanced scale would compound every frame.
+    canvas->save();
+    if (pixel_ratio > 0.0f && pixel_ratio != 1.0f) {
+        canvas->scale(pixel_ratio, pixel_ratio);
+    }
+
     // D4n: drive the shared (Skia-free) Compositor through the Skia painter. The
     // damage region stays a diesel::Rect across the seam; the painter converts
     // it to an SkRect (begin_damage), so the conversion happens at the boundary.
-    SkiaLayerPainter painter(*skia->canvas());
-    if (damage) {
-        compositor.render(root, painter, time, &*damage);
-    } else {
-        compositor.render(root, painter, time);
+    {
+        SkiaLayerPainter painter(*canvas);
+        if (damage) {
+            compositor.render(root, painter, time, &*damage);
+        } else {
+            compositor.render(root, painter, time);
+        }
     }
+
+    canvas->restore();
 }
 
 } // namespace diesel

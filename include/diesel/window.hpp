@@ -52,6 +52,17 @@ public:
         return false;
     }
 
+    // D5h-4: the DEVICE PIXEL RATIO — how many physical pixels one logical unit
+    // covers on the output this window is on (1.0 = 100%, 1.25 = 125%, ...).
+    // content_size() reports the LOGICAL geometry; the App multiplies it by this
+    // ratio to render the surface at PHYSICAL resolution, so the compositor
+    // displays the buffer 1:1 instead of UPSCALING a low-res one (the blurry-
+    // text fix). Measured from the compositor's fractional scale, never
+    // hardcoded — the same law as refresh_rate()/content_size(). 1.0 when the
+    // platform does not report a scale (a 1:1 display, or no concept of it).
+    // Non-pure with a 1.0 default so window fakes are undisturbed.
+    virtual float pixel_ratio() const { return 1.0f; }
+
     // D4o: the idle-wake seam — the INTERRUPT-driven event wait. Block until a
     // platform event (resize, input, expose) arrives, or timeout_ms elapses;
     // returns true if an event was delivered, false on timeout. Each backend
