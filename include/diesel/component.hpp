@@ -3,6 +3,8 @@
 
 #include <yoga/Yoga.h>
 
+#include <diesel/signal.hpp>
+
 #include "include/core/SkMatrix.h"
 
 #include <cstdint>
@@ -16,10 +18,15 @@ namespace diesel {
 // by shared_ptr and mirrored onto the Yoga tree in document order (append at
 // the END — visual order must match declaration order).
 //
-// D1 scope: layout only. Painting, events, and the reactive system land in
+// D4g: Component is also a Subscriber — the reactive bridge. It can observe
+// Signals (props); when one changes, notify() fires and marks the component
+// dirty ("update a prop -> triggers your repaint"). The wake/loop half of that
+// sentence lands in D4h.
+//
+// D1 scope: layout only. Painting, events, and the full reactive system land in
 // later rungs; this class deliberately stays minimal until a failing test
 // demands more.
-class Component : public std::enable_shared_from_this<Component> {
+class Component : public Subscriber, public std::enable_shared_from_this<Component> {
 public:
     Component();
     ~Component();
@@ -91,6 +98,23 @@ public:
     bool is_dirty() const { return dirty_; }
     void mark_dirty() { dirty_ = true; }
     void clear_dirty() { dirty_ = false; }
+
+    // D4g: the reactive bridge. Component is a Subscriber, so an observed Signal
+    // that changes calls notify() — which marks this component dirty. That is
+    // "update a prop -> triggers your repaint" at the component level; waking the
+    // blocked frame loop is the D4h half. Pure override of Subscriber::notify().
+    void notify() override { mark_dirty(); }
+
+    // Subscribe this component to a reactive prop: when `signal` changes,
+    // notify() fires and marks the component dirty. The observable is recorded
+    // via unregisterFrom() so ~Subscriber detaches on destruction (no dangling
+    // observer) — WHICH MEANS the component must be destroyed before the signal
+    // it observes. Template on T so any Signal<T> can be observed.
+    template<typename T>
+    void observe(Signal<T>& signal) {
+        signal.addSubscriber(this);
+        unregisterFrom(&signal);
+    }
 
     /// Escape hatch to the underlying Yoga node (for the compositor and
     /// advanced layout). Encapsulation may tighten in a later rung.

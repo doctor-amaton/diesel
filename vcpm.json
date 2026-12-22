@@ -113,6 +113,11 @@
       "type": "test",
       "src": ["tests/test_d4_signals.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_reactive": {
+      "type": "test",
+      "src": ["tests/test_d4_reactive.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
