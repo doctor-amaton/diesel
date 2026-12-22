@@ -1,16 +1,17 @@
 // D1b — the engine draws its tree: a laid-out component tree rendered to an
-// offscreen Skia raster surface, pixels read back and asserted. RED first:
-// this fails to compile until diesel::Renderer exists.
+// offscreen raster surface through the Backend seam (SkiaBackend composes the
+// Compositor), pixels read back and asserted. D4k: rendered through the Backend
+// seam with EXPLICIT per-component colors — the depth-indexed palette
+// placeholder is retired, so a component's color is its own now, not a palette
+// slot. The assertions are unchanged in spirit: root-only pixel = root color,
+// child pixel = child color.
 //
 // Skia includes are skia-native ("include/core/..."); the include root
 // (include/skia) is supplied by the lib's publicIncludeDirs.
 #include <diesel/component.hpp>
-#include <diesel/renderer.hpp>
+#include <diesel/skia_backend.hpp>
 
-#include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
-#include "include/core/SkImageInfo.h"
-#include "include/core/SkSurface.h"
 
 #include <cstdint>
 #include <cstdio>
@@ -20,31 +21,36 @@
 int main() {
     int failures = 0;
 
-    // Tree: root fills 64x64 (depth 0); one child 32x32 at the top-left
-    // (depth 1) drawn on top of it.
+    // Tree: root fills 64x64 (red); one child 32x32 at the top-left (green)
+    // drawn on top of it.
     auto root = std::make_shared<diesel::Component>();
+    root->set_color(0xFFFF0000u); // red — the component's own color now
     auto child = std::make_shared<diesel::Component>();
+    child->set_color(0xFF00FF00u); // green
     child->set_width(32.0f);
     child->set_height(32.0f);
     root->add_child(child);
     root->layout(64.0f, 64.0f);
 
-    // Offscreen raster surface — no window, no GPU: the headless contract.
-    const auto info = SkImageInfo::MakeN32Premul(64, 64);
-    auto surface = SkSurfaces::Raster(info);
+    // Offscreen raster surface through the Backend seam — no window, no GPU:
+    // the headless contract.
+    diesel::SkiaBackend backend;
+    auto surface = backend.make_surface(64, 64);
     if (!surface) {
-        std::fprintf(stderr, "FAIL: could not create Skia raster surface\n");
+        std::fprintf(stderr, "FAIL: could not create raster surface\n");
         return 1;
     }
-    surface->getCanvas()->clear(SK_ColorTRANSPARENT);
+    surface->clear(0); // transparent backdrop
 
-    diesel::Renderer renderer;
-    renderer.render(*root, *surface->getCanvas());
+    backend.render(*root, *surface, 0.0f);
 
     // Read the pixels back.
     std::vector<uint32_t> px(static_cast<size_t>(64) * 64);
-    surface->readPixels(info, px.data(), 64 * sizeof(uint32_t), 0, 0);
-    const auto at = [&](int x, int y) { return px[static_cast<size_t>(y) * 64 + x]; };
+    surface->read_pixels(reinterpret_cast<uint8_t*>(px.data()),
+                         64 * sizeof(uint32_t));
+    const auto at = [&](int x, int y) {
+        return px[static_cast<size_t>(y) * 64 + x];
+    };
 
     const auto is_red = [](uint32_t p) {
         return SkColorGetR(p) == 255 && SkColorGetG(p) == 0 &&

@@ -94,7 +94,7 @@ public:
     // re-renders only DIRTY components, triggered by events (Gregory's
     // tick-is-not-the-frame principle: the pulse advances state, the heartbeat
     // presents pixels — never weld them). A fresh component is dirty (it needs
-    // its first render); every property setter marks it dirty; the renderer
+    // its first render); every property setter marks it dirty; the render path
     // clears it after painting. (The real dirty driver will be the signal-based
     // reactive system, post-ladder MVVM; until then setters mark explicitly.)
     bool is_dirty() const { return dirty_; }

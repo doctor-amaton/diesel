@@ -1,12 +1,7 @@
 #include <diesel/app.hpp>
 
 #include <diesel/component.hpp>
-#include <diesel/renderer.hpp>
 #include <diesel/window.hpp>
-
-#include "include/core/SkCanvas.h"
-#include "include/core/SkImageInfo.h"
-#include "include/core/SkSurface.h"
 
 #include <algorithm>
 #include <chrono>
@@ -19,9 +14,9 @@ namespace diesel {
 namespace {
 
 // D4k: walk the tree; the HIGHEST feature tier any component demands. A
-// transform demands kTransform; a runtime shader effect (SkSL source compiled
-// at draw time) demands kRuntimeShader — the ceiling. Plain fills demand
-// nothing above kFlatFill.
+// transform demands kTransform; a runtime shader effect (a source string the
+// backend interprets at draw time) demands kRuntimeShader — the ceiling. Plain
+// fills demand nothing above kFlatFill.
 FeatureLevel required_level(const Component& component) {
     FeatureLevel level = FeatureLevel::kFlatFill;
     if (!component.transform().is_identity()) {
@@ -51,7 +46,7 @@ bool any_work(const Component& component) {
     return false;
 }
 
-// D4h: the renderer's after-paint clear — wipe dirty on every component once
+// D4h: the render path's after-paint clear — wipe dirty on every component once
 // the tree has been rendered. Without this a rendered tree would stay dirty and
 // the loop would repaint it every frame (no graceful idle).
 void clear_dirty_tree(Component& component) {
@@ -123,7 +118,7 @@ void App::wait_for_work() {
 }
 
 bool App::render_frame() {
-    if (!root_ || !window_ || (!renderer_ && !backend_)) {
+    if (!root_ || !window_ || !backend_) {
         return false; // nothing to render, or nowhere to render it
     }
     const int w = content_width_;
@@ -132,66 +127,48 @@ bool App::render_frame() {
         return false; // no content size set
     }
 
-    // Lay out the tree, then rasterize it offscreen through the render seam.
+    // Lay out the tree, then rasterize it offscreen through the backend seam.
     root_->layout(static_cast<float>(w), static_cast<float>(h));
 
-    // D4: the shader clock — elapsed time since run() started. Backends bind
-    // this to effect time uniforms so animations run on their own clock; the
-    // placeholder renderer ignores it.
+    // D4: the shader clock — elapsed time since run() started. Backends that
+    // serve kShader and above bind this to effect time uniforms so animations
+    // run on their own clock.
     const float time = std::chrono::duration<float>(
         std::chrono::steady_clock::now() - start_time_).count();
 
-    std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4);
-
-    if (backend_) {
-        // D4k: the backend composition seam — the App composes against
-        // Backend, never against a specific backend. Feature gating is
-        // ENFORCED: the tree demands what it demands (required_feature_level),
-        // the backend serves what it serves (supports). An unservable tree is
-        // an honest refusal (one diagnostic, then no frame) — never a silently
-        // degraded picture.
-        const FeatureLevel required = required_feature_level();
-        if (!backend_->supports(required)) {
-            static bool warned = false;
-            if (!warned) {
-                warned = true;
-                std::fprintf(stderr,
-                             "diesel: backend cannot serve this tree "
-                             "(supports %d, tree demands %d) — refusing to "
-                             "render a degraded frame\n",
-                             static_cast<int>(backend_->feature_level()),
-                             static_cast<int>(required));
-            }
-            return false;
+    // D4k: the backend composition seam is the App's ONLY render path — the
+    // App composes against Backend, never against a specific backend. Feature
+    // gating is ENFORCED: the tree demands what it demands
+    // (required_feature_level), the backend serves what it serves (supports).
+    // An unservable tree is an honest refusal (one diagnostic, then no frame)
+    // — never a silently degraded picture.
+    const FeatureLevel required = required_feature_level();
+    if (!backend_->supports(required)) {
+        static bool warned = false;
+        if (!warned) {
+            warned = true;
+            std::fprintf(stderr,
+                         "diesel: backend cannot serve this tree "
+                         "(supports %d, tree demands %d) — refusing to "
+                         "render a degraded frame\n",
+                         static_cast<int>(backend_->feature_level()),
+                         static_cast<int>(required));
         }
-        auto surface = backend_->make_surface(w, h);
-        if (!surface) {
-            return false; // allocation failed — honest null
-        }
-        surface->clear(0); // transparent backdrop
-        backend_->render(*root_, *surface, time);
-
-        // D4h: after-paint clear — the tree is now rendered and clean.
-        clear_dirty_tree(*root_);
-
-        surface->read_pixels(pixels.data(), w * 4);
-    } else {
-        // Legacy path: a raw Skia surface through the Renderer seam (kept
-        // until the Renderer seam retires into Backend in a later rung).
-        const auto info = SkImageInfo::MakeN32Premul(w, h);
-        auto surface = SkSurfaces::Raster(info);
-        if (!surface) {
-            return false;
-        }
-        surface->getCanvas()->clear(SK_ColorTRANSPARENT);
-        renderer_->render(*root_, *surface->getCanvas(), time);
-
-        // D4h: after-paint clear — the tree is now rendered and clean, so the
-        // next loop iteration idles instead of repainting an unchanged tree.
-        clear_dirty_tree(*root_);
-
-        surface->readPixels(info, pixels.data(), w * 4, 0, 0);
+        return false;
     }
+    auto surface = backend_->make_surface(w, h);
+    if (!surface) {
+        return false; // allocation failed — honest null
+    }
+    surface->clear(0); // transparent backdrop
+    backend_->render(*root_, *surface, time);
+
+    // D4h: after-paint clear — the tree is now rendered and clean, so the next
+    // loop iteration idles instead of repainting an unchanged tree.
+    clear_dirty_tree(*root_);
+
+    std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4);
+    surface->read_pixels(pixels.data(), w * 4);
 
     // Hand the pixels to the window, then drain events.
     window_->present(pixels.data(), w, h);

@@ -11,7 +11,7 @@
 // 2 frames presents 2 times (not 0).
 #include <diesel/app.hpp>
 #include <diesel/component.hpp>
-#include <diesel/renderer.hpp>
+#include <diesel/skia_backend.hpp>
 #include <diesel/window.hpp>
 
 #include <cstdint>
@@ -31,7 +31,7 @@ public:
 // must render it once (the dirty frame), then idle — not repaint it every frame.
 class DirtyApp : public diesel::App {
 public:
-    DirtyApp(diesel::Window* w, diesel::Renderer* r) : App(w, r) {}
+    DirtyApp(diesel::Window* w, diesel::Backend* b) : App(w, b) {}
     void mount_view() override {
         root_ = std::make_shared<diesel::Component>();
         root_->set_color(0xFF0000FFu);
@@ -45,7 +45,7 @@ public:
 // the graceful idle: no work, no frames.
 class CleanApp : public diesel::App {
 public:
-    CleanApp(diesel::Window* w, diesel::Renderer* r) : App(w, r) {}
+    CleanApp(diesel::Window* w, diesel::Backend* b) : App(w, b) {}
     void mount_view() override {
         root_ = std::make_shared<diesel::Component>();
         root_->set_color(0xFF0000FFu);
@@ -61,8 +61,8 @@ int main() {
     // 1. Dirty tree over 3 frames: render ONCE (the dirty frame), then idle.
     {
         RecordingWindow window;
-        diesel::Renderer renderer;
-        DirtyApp app(&window, &renderer);
+        diesel::SkiaBackend backend;
+        DirtyApp app(&window, &backend);
         app.set_content_size(64, 64);
         app.set_max_frames(3);
         app.run();
@@ -79,8 +79,8 @@ int main() {
     // 2. Clean tree over 2 frames: render NOTHING (graceful idle).
     {
         RecordingWindow window;
-        diesel::Renderer renderer;
-        CleanApp app(&window, &renderer);
+        diesel::SkiaBackend backend;
+        CleanApp app(&window, &backend);
         app.set_content_size(64, 64);
         app.set_max_frames(2);
         app.run();

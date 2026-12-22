@@ -14,7 +14,7 @@
 // exist yet, so the fake's `override` and the App calls all fail to compile.
 #include <diesel/app.hpp>
 #include <diesel/component.hpp>
-#include <diesel/renderer.hpp>
+#include <diesel/skia_backend.hpp>
 #include <diesel/window.hpp>
 
 #include <cstdio>
@@ -36,7 +36,7 @@ private:
 // A minimal app; we only query its computed pacing target, never run it.
 class PacingApp : public diesel::App {
 public:
-    PacingApp(diesel::Window* w, diesel::Renderer* r) : App(w, r) {}
+    PacingApp(diesel::Window* w, diesel::Backend* b) : App(w, b) {}
     void mount_view() override {
         root_ = std::make_shared<diesel::Component>();
         root_->set_width(64.0f);
@@ -46,12 +46,12 @@ public:
 
 int main() {
     int failures = 0;
-    diesel::Renderer renderer;
+    diesel::SkiaBackend backend;
 
     // 1. No cap: the target IS the probed refresh — not a hardcoded 60/240.
     {
         RefreshWindow window(144.0f);
-        PacingApp app(&window, &renderer);
+        PacingApp app(&window, &backend);
         const float target = app.target_frame_rate();
         if (target != 144.0f) {
             std::fprintf(stderr,
@@ -65,7 +65,7 @@ int main() {
     // 2. Cap BELOW the refresh: the battery-saver cap wins.
     {
         RefreshWindow window(144.0f);
-        PacingApp app(&window, &renderer);
+        PacingApp app(&window, &backend);
         app.set_max_frame_rate(30.0f);
         const float target = app.target_frame_rate();
         if (target != 30.0f) {
@@ -79,7 +79,7 @@ int main() {
     // 3. Cap ABOVE the refresh: the panel wins (never exceed the monitor).
     {
         RefreshWindow window(144.0f);
-        PacingApp app(&window, &renderer);
+        PacingApp app(&window, &backend);
         app.set_max_frame_rate(300.0f);
         const float target = app.target_frame_rate();
         if (target != 144.0f) {
@@ -94,7 +94,7 @@ int main() {
     //    marry this box's panel) and not zero (the loop must still pace).
     {
         RefreshWindow window(0.0f); // unprobeable
-        PacingApp app(&window, &renderer);
+        PacingApp app(&window, &backend);
         const float target = app.target_frame_rate();
         if (target <= 0.0f || target == 240.0f) {
             std::fprintf(stderr,

@@ -7,7 +7,7 @@
 // frame loop (no root_, no render_frame, no bounded run).
 #include <diesel/app.hpp>
 #include <diesel/component.hpp>
-#include <diesel/renderer.hpp>
+#include <diesel/skia_backend.hpp>
 #include <diesel/window.hpp>
 
 #include <cstdint>
@@ -29,7 +29,7 @@ class FrameApp : public diesel::App {
 public:
     // Explicit ctor — a derived class may call the base's protected injection
     // ctor from its own mem-initializer (the same pattern test_d3_injection uses).
-    FrameApp(diesel::Window* w, diesel::Renderer* r) : App(w, r) {}
+    FrameApp(diesel::Window* w, diesel::Backend* b) : App(w, b) {}
 
     void mount_view() override {
         root_ = std::make_shared<diesel::Component>();
@@ -43,8 +43,8 @@ int main() {
     int failures = 0;
 
     RecordingWindow window;
-    diesel::Renderer renderer;
-    FrameApp app(&window, &renderer);
+    diesel::SkiaBackend backend;
+    FrameApp app(&window, &backend);
 
     app.set_content_size(64, 64);
     app.set_max_frames(1); // bounded so the test terminates

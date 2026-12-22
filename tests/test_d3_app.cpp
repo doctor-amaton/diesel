@@ -1,7 +1,7 @@
 // D3a — diesel::App is the boilerplate-eater: a subclass overrides exactly ONE
 // hook (mount_view), is headless-constructible, and makes ZERO window/GPU calls
 // in its own file. run() drives the lifecycle (headless: it just mounts). The
-// base exposes window()/renderer()/scheduler() — null in headless D3a until D4
+// base exposes window()/backend()/scheduler() — null in headless D3a until D4
 // injects real ones. This file is the ergonomic proof: it contains no window,
 // no GPU, no scheduler, no event loop — just the hook and the view it builds.
 //
@@ -45,13 +45,13 @@ int main() {
         std::fprintf(stderr, "FAIL: mount_view() did not build the view tree\n");
         ++failures;
     }
-    // Headless contract: no window/renderer/scheduler until D4 injects them.
+    // Headless contract: no window/backend/scheduler until D4 injects them.
     if (app.window() != nullptr) {
         std::fprintf(stderr, "FAIL: window() is not null in headless mode\n");
         ++failures;
     }
-    if (app.renderer() != nullptr) {
-        std::fprintf(stderr, "FAIL: renderer() is not null in headless mode\n");
+    if (app.backend() != nullptr) {
+        std::fprintf(stderr, "FAIL: backend() is not null in headless mode\n");
         ++failures;
     }
     if (app.scheduler() != nullptr) {

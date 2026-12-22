@@ -12,7 +12,7 @@
 //      and never consults the Scheduler, so the pace count would be 0.
 #include <diesel/app.hpp>
 #include <diesel/component.hpp>
-#include <diesel/renderer.hpp>
+#include <diesel/skia_backend.hpp>
 #include <diesel/scheduler.hpp>
 #include <diesel/window.hpp>
 
@@ -38,8 +38,8 @@ public:
 
 class FrameApp : public diesel::App {
 public:
-    FrameApp(diesel::Window* w, diesel::Renderer* r, diesel::Scheduler* s)
-        : App(w, r, s) {}
+    FrameApp(diesel::Window* w, diesel::Backend* b, diesel::Scheduler* s)
+        : App(w, b, s) {}
     void mount_view() override {
         root_ = std::make_shared<diesel::Component>();
         root_->set_color(0xFF0000FFu);
@@ -60,9 +60,9 @@ int main() {
     int failures = 0;
 
     RecordingWindow window;
-    diesel::Renderer renderer;
+    diesel::SkiaBackend backend;
     RecordingScheduler scheduler;
-    FrameApp app(&window, &renderer, &scheduler);
+    FrameApp app(&window, &backend, &scheduler);
 
     app.set_content_size(64, 64);
     app.set_max_frames(3); // 3 frames -> 3 pace calls

@@ -8,7 +8,7 @@
 // the fractional scale, proving the App drove a real window end to end.
 #include <diesel/app.hpp>
 #include <diesel/component.hpp>
-#include <diesel/renderer.hpp>
+#include <diesel/skia_backend.hpp>
 #include <diesel/wayland_window.hpp>
 
 #include <cstdio>
@@ -17,7 +17,7 @@
 
 class WaylandApp : public diesel::App {
 public:
-    WaylandApp(diesel::Window* w, diesel::Renderer* r) : App(w, r) {}
+    WaylandApp(diesel::Window* w, diesel::Backend* b) : App(w, b) {}
 
     void mount_view() override {
         root_ = std::make_shared<diesel::Component>();
@@ -36,8 +36,8 @@ int main() {
 
     int failures = 0;
     diesel::WaylandWindow window;
-    diesel::Renderer renderer;
-    WaylandApp app(&window, &renderer);
+    diesel::SkiaBackend backend;
+    WaylandApp app(&window, &backend);
     app.set_content_size(64, 64);
     app.set_max_frames(1); // one frame, then done
     app.run();

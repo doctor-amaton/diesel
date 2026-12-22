@@ -12,21 +12,19 @@
 
 namespace diesel {
 
-// Renderer is heavy (pulls in Skia via renderer.hpp); the App only ever holds
-// a pointer to it, so forward-declare rather than include. Component is held
-// by shared_ptr (the mounted view tree), so a forward declaration suffices in
-// the header; app.cpp includes component.hpp for the full type. Window and
-// Scheduler arrive as thin seams via the includes above. Backend arrives via
-// backend.hpp — the generic seam header is Skia-free.
-class Renderer;
+// Component is held by shared_ptr (the mounted view tree), so a forward
+// declaration suffices in the header; app.cpp includes component.hpp for the
+// full type. Window and Scheduler arrive as thin seams via the includes above.
+// Backend arrives via backend.hpp — the generic seam header is Skia-free, and
+// it is the App's ONLY render path (the legacy Renderer seam is retired).
 class Component;
 
-// D3: diesel::App — the renderer/window-agnostic app shell, the boilerplate
+// D3: diesel::App — the backend/window-agnostic app shell, the boilerplate
 // eater. A user derives from it, overrides the single mount_view() hook, and
 // writes main(). The base swallows window creation, GPU/device acquisition,
 // scheduler, fonts, event drain, and pacing — none of that belongs in app
 // files. D3a scope: the headless core — mount_view() is the only hook and
-// window()/renderer()/scheduler() are headless stubs (null) until D4 injects
+// window()/backend()/scheduler() are headless stubs (null) until D4 injects
 // real ones. App is abstract (mount_view is pure virtual), so it can never be
 // instantiated directly — only derived.
 class App {
@@ -42,9 +40,9 @@ public:
     // max_frames_ (-1 = run until the process ends).
     void run();
 
-    // Accessors. window()/renderer()/scheduler() are null in headless mode.
+    // Accessors. window()/backend()/scheduler() are null in headless mode.
     Window* window() const { return window_; }
-    Renderer* renderer() const { return renderer_; }
+    Backend* backend() const { return backend_; }
     Scheduler* scheduler() const { return scheduler_; }
 
     /// The mounted view tree (populated by mount_view via the protected root_).
@@ -74,9 +72,9 @@ public:
 
     // D4k: the backend composition seam. Inject a Backend (SkiaBackend today;
     // any Backend tomorrow) and the App renders through it — make_surface +
-    // render + read_pixels — with NO Renderer needed. When a backend is set it
-    // takes precedence over the legacy Renderer seam; feature gating is
-    // enforced (see required_feature_level). The App never owns it.
+    // render + read_pixels. The render seam IS the backend (the legacy
+    // Renderer seam is retired); feature gating is enforced (see
+    // required_feature_level). The App never owns it.
     void set_backend(Backend* backend) { backend_ = backend; }
 
     /// The highest feature tier the mounted tree DEMANDS: kFlatFill for plain
@@ -89,13 +87,15 @@ public:
 protected:
     // D3b: constructor injection. All three default to nullptr, so a headless
     // app (D3a) still constructs with App(); a D4 app injects a real
-    // window/renderer/scheduler. The App never owns these — it borrows them.
-    App(Window* window = nullptr, Renderer* renderer = nullptr,
+    // window/backend/scheduler. The App never owns these — it borrows them.
+    // D4k: the render seam is Backend (the legacy Renderer seam is retired) —
+    // the App renders through the backend, never through a backend's types.
+    App(Window* window = nullptr, Backend* backend = nullptr,
         Scheduler* scheduler = nullptr)
-        : window_(window), renderer_(renderer), scheduler_(scheduler) {}
+        : window_(window), backend_(backend), scheduler_(scheduler) {}
 
     /// Render exactly one frame: lay out root_, rasterize it offscreen through
-    /// the renderer, present the pixels to the window, drain events. Returns
+    /// the backend, present the pixels to the window, drain events. Returns
     /// false if anything required is missing. The frame loop's unit of work.
     bool render_frame();
 
@@ -124,12 +124,11 @@ private:
     bool work_pending_ = false;
 
     Window* window_ = nullptr;
-    Renderer* renderer_ = nullptr;
     Scheduler* scheduler_ = nullptr;
 
-    // D4k: the backend composition seam (optional). When set, render_frame
-    // renders through it instead of the legacy Skia Renderer path. The App
-    // borrows it — never owns it.
+    // D4k: the backend composition seam — the App's ONLY render path (the
+    // legacy Renderer seam is retired). render_frame renders through it:
+    // make_surface + render + read_pixels. The App borrows it — never owns it.
     Backend* backend_ = nullptr;
 
     int content_width_ = 0;
@@ -137,8 +136,9 @@ private:
     int max_frames_ = -1; // -1 = unlimited (run until the process ends)
 
     // D4: the shader clock's origin — set when run() starts. render_frame
-    // computes elapsed time from it and hands it to the renderer, so the
-    // Compositor can bind u_time and effects animate on their own clock.
+    // computes elapsed time from it and hands it to the backend, so the
+    // Compositor (which the backend composes) can bind u_time and effects
+    // animate on their own clock.
     std::chrono::steady_clock::time_point start_time_;
 
     // D4: monitor-rate vsync. The user's frame-rate cap (Hz); 0 = no cap. The

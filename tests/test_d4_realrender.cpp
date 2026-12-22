@@ -1,17 +1,12 @@
-// D4 — wire the real Compositor into the App's render seam. The App renders
-// through a Renderer* seam; until now that seam only ever carried the D1b
-// PLACEHOLDER (a depth-indexed palette that paints root/depth-0 RED by luck).
-// Here the Compositor — the real painter (z-order, per-component color, SkSL
-// effects, transforms) — is injected through the SAME seam. Proof: a GREEN root
-// must come out GREEN. The placeholder would paint it RED (palette[0]); only the
-// Compositor paints the component's actual color.
-//
-// RED first: Compositor is not yet a Renderer, so `&compositor` cannot convert
-// to the App's Renderer* — the seam does not accept the real painter yet. (And
-// even if it did, the App would still render the placeholder, not green.)
+// D4 — the App paints real content through the Backend seam. Until D4k this
+// seam only ever carried the D1b PLACEHOLDER (a depth-indexed palette that
+// painted root/depth-0 RED by luck); D4k retired it. Here a SkiaBackend — which
+// composes the real Compositor (z-order, per-component color, SkSL effects,
+// transforms) — is injected through the App's Backend seam. Proof: a GREEN root
+// must come out GREEN; only the Compositor paints the component's actual color.
 #include <diesel/app.hpp>
 #include <diesel/component.hpp>
-#include <diesel/compositor.hpp>
+#include <diesel/skia_backend.hpp>
 #include <diesel/window.hpp>
 
 #include "include/core/SkColor.h"
@@ -37,7 +32,7 @@ public:
 // real color (green); the placeholder would paint palette[0] (red).
 class GreenApp : public diesel::App {
 public:
-    GreenApp(diesel::Window* w, diesel::Renderer* r) : App(w, r) {}
+    GreenApp(diesel::Window* w, diesel::Backend* b) : App(w, b) {}
     void mount_view() override {
         root_ = std::make_shared<diesel::Component>();
         root_->set_color(0xFF00FF00u); // opaque green — the component's real color
@@ -50,8 +45,8 @@ int main() {
     int failures = 0;
 
     CapturingWindow window;
-    diesel::Compositor compositor; // the REAL painter...
-    GreenApp app(&window, &compositor); // ...injected through the Renderer* seam
+    diesel::SkiaBackend backend; // composes the REAL painter (the Compositor)...
+    GreenApp app(&window, &backend); // ...injected through the Backend seam
     app.set_content_size(64, 64);
     app.set_max_frames(1);
     app.run();
@@ -79,7 +74,8 @@ int main() {
 
     if (failures == 0) {
         std::printf("test_d4_realrender: PASS (App painted real content through "
-                    "the Compositor seam: root green, not the placeholder red)\n");
+                    "the Backend seam: root green via the Compositor the "
+                    "backend composes)\n");
     }
     return failures == 0 ? 0 : 1;
 }

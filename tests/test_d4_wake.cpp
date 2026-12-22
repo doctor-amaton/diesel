@@ -13,7 +13,7 @@
 // fails to compile — the wake bridge is not wired.
 #include <diesel/app.hpp>
 #include <diesel/component.hpp>
-#include <diesel/renderer.hpp>
+#include <diesel/skia_backend.hpp>
 #include <diesel/signal.hpp>
 #include <diesel/window.hpp>
 
@@ -38,8 +38,8 @@ public:
 // component must be destroyed before the signal it observes).
 class WakeApp : public diesel::App {
 public:
-    WakeApp(diesel::Window* w, diesel::Renderer* r, diesel::Signal<int>* prop)
-        : App(w, r), prop_(prop) {}
+    WakeApp(diesel::Window* w, diesel::Backend* b, diesel::Signal<int>* prop)
+        : App(w, b), prop_(prop) {}
     void mount_view() override {
         root_ = std::make_shared<diesel::Component>();
         root_->set_color(0xFF0000FFu);
@@ -84,10 +84,10 @@ int main() {
     //    thread wakes the loop and triggers a render.
     {
         CountingWindow window;
-        diesel::Renderer renderer;
+        diesel::SkiaBackend backend;
         diesel::Signal<int> prop(0); // OUTLIVES the app (lifetime law)
         {
-            WakeApp app(&window, &renderer, &prop);
+            WakeApp app(&window, &backend, &prop);
             app.set_content_size(64, 64);
             app.set_max_frames(10); // bounded; idle iterations are ~16ms each
 

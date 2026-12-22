@@ -1,8 +1,6 @@
 #ifndef DIESEL_COMPOSITOR_HPP
 #define DIESEL_COMPOSITOR_HPP
 
-#include <diesel/renderer.hpp>
-
 #include "include/core/SkCanvas.h"
 
 namespace diesel {
@@ -21,14 +19,14 @@ class Component;
 // the logic clock only advances when something is dirty. Defaults to 0.0f so
 // static (time-less) effects and existing callers are undisturbed.
 //
-// D4: Compositor IS-A Renderer — the real paint implementation injected through
-// the App's Renderer* seam (the base class's default render is the D1b
-// placeholder). render() overrides the seam's virtual and binds the shader
-// clock to u_time.
-class Compositor : public Renderer {
+// D4k: the Compositor is the Skia PAINT PATH — it composes a component tree
+// onto a Skia canvas with per-layer color, transforms, and SkSL effects. It is
+// no longer a Renderer (that seam is retired); SkiaBackend composes it and
+// hands it the canvas.
+class Compositor {
 public:
     void render(const Component& root, SkCanvas& canvas,
-                float time = 0.0f) override;
+                float time = 0.0f);
 };
 
 } // namespace diesel
