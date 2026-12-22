@@ -45,6 +45,14 @@ public:
         root_->set_color(0xFF0000FFu);
         root_->set_width(64.0f);
         root_->set_height(64.0f);
+        // D4h: the loop is now work-driven (renders only when dirty/animating),
+        // so a static dirty tree would render ONCE and then idle — the pacing
+        // contract ("one pace call per rendered frame") could not be observed
+        // across frames. Mark the component ANIMATING (as a real app with a
+        // continuous shader effect would be) so the loop renders every frame and
+        // pacing is genuinely exercised. The test's intent is unchanged: the App
+        // must delegate pacing to the Scheduler, not sleep on its own.
+        root_->set_animating(true);
     }
 };
 

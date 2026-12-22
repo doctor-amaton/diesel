@@ -99,6 +99,15 @@ public:
     void mark_dirty() { dirty_ = true; }
     void clear_dirty() { dirty_ = false; }
 
+    // D4h: whether this component wants CONTINUOUS frames — e.g. it carries a
+    // time-animated shader effect. An animating component keeps the frame loop's
+    // has_work() true, so shader animations keep presenting even while no logic
+    // is dirty (the "shader effects run independently" half of the rendering
+    // model). Explicit flag for now; deriving it from the effect's u_time
+    // uniform is a later refinement. Setting it is a state change -> dirty.
+    void set_animating(bool animating) { animating_ = animating; dirty_ = true; }
+    bool is_animating() const { return animating_; }
+
     // D4g: the reactive bridge. Component is a Subscriber, so an observed Signal
     // that changes calls notify() — which marks this component dirty. That is
     // "update a prop -> triggers your repaint" at the component level; waking the
@@ -129,6 +138,7 @@ private:
     SkMatrix transform_;          // identity until a transform is set
     std::string effect_;          // empty SkSL = no runtime effect
     bool dirty_{true};            // fresh = needs its first render
+    bool animating_{false};       // wants continuous frames (animated effect)
 };
 
 } // namespace diesel

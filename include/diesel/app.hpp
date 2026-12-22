@@ -72,6 +72,12 @@ protected:
     std::shared_ptr<Component> root_;
 
 private:
+    // D4h: does ANY component in the tree need work this frame — dirty (needs a
+    // re-render) or animating (a shader effect wants continuous frames)? The
+    // frame loop renders ONLY when this is true and idles gracefully when false.
+    // Walks root_; defined in app.cpp where Component is complete.
+    bool has_work() const;
+
     Window* window_ = nullptr;
     Renderer* renderer_ = nullptr;
     Scheduler* scheduler_ = nullptr;

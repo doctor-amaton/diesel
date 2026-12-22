@@ -118,6 +118,11 @@
       "type": "test",
       "src": ["tests/test_d4_reactive.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_eventloop": {
+      "type": "test",
+      "src": ["tests/test_d4_eventloop.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
