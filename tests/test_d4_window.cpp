@@ -99,11 +99,27 @@ int main() {
         ++failures;
     }
 
+    // Content size MEASURED from xdg_toplevel's configure event — the surface
+    // size the compositor actually gave the window. D4m: the configure handler
+    // used to DISCARD it (unnamed params); now it is captured and reported.
+    // Assert it was read (> 0); the PASS line prints it so it can be eyeballed.
+    int cfg_w = 0;
+    int cfg_h = 0;
+    window.content_size(cfg_w, cfg_h);
+    if (cfg_w <= 0 || cfg_h <= 0) {
+        std::fprintf(stderr,
+                     "FAIL: content size was not measured from configure "
+                     "(%dx%d)\n",
+                     cfg_w, cfg_h);
+        ++failures;
+    }
+
     if (failures == 0) {
         std::printf("test_d4_window: PASS (transparent window presented the "
-                    "offscreen buffer, DPI + fractional scale + refresh measured; "
-                    "fractional scale = %.4f, refresh = %.1f Hz)\n",
-                    fscale, refresh);
+                    "offscreen buffer, DPI + fractional scale + refresh + "
+                    "content size measured; fractional scale = %.4f, refresh = "
+                    "%.1f Hz, content = %dx%d)\n",
+                    fscale, refresh, cfg_w, cfg_h);
     }
     return failures == 0 ? 0 : 1;
 }

@@ -35,6 +35,19 @@ public:
     // law as fractional scaling. Non-pure with a 0.0 default so window fakes
     // are undisturbed.
     virtual float refresh_rate() const { return 0.0f; }
+
+    // The content size the compositor configured for this window (width,
+    // height) — the surface size the window should actually render at, measured
+    // from the surface's configure event. This is the END USER's window
+    // geometry, never hardcoded. Returns false if no size has been configured
+    // yet (or the platform lacks the concept), in which case width/height are
+    // set to 0. Non-pure with a false default so window fakes are undisturbed —
+    // the same pattern as refresh_rate().
+    virtual bool content_size(int& width, int& height) const {
+        width = 0;
+        height = 0;
+        return false;
+    }
 };
 
 } // namespace diesel

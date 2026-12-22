@@ -68,6 +68,13 @@ struct WaylandWindowImpl {
     int32_t mode_refresh_millihz = 0; // current mode's refresh (millihertz)
     float dpi = 0.0f;
 
+    // The content size the compositor configured for this surface, from
+    // xdg_toplevel.configure. A change here is a RESIZE event. configured stays
+    // false until a configure with a positive size arrives.
+    int32_t configured_w = 0;
+    int32_t configured_h = 0;
+    bool configured = false;
+
     // The wl_shm format in use — ARGB8888 carries per-pixel alpha.
     uint32_t format = WL_SHM_FORMAT_ARGB8888;
 
@@ -155,8 +162,19 @@ static void xdg_surface_configure(void* data, xdg_surface* xdg_surface,
     xdg_surface_ack_configure(xdg_surface, serial);
 }
 
-static void xdg_toplevel_configure(void*, xdg_toplevel*, int32_t, int32_t,
-                                   wl_array*) {}
+// xdg_toplevel.configure delivers the surface size the compositor gave the
+// window. D4m: this used to DISCARD it (unnamed params); now it is captured and
+// reported by content_size(). A change here is a RESIZE event the App acts on.
+// Note: the FIRST configure for a fresh toplevel is 0x0 (unsized); the real
+// size arrives ASYNCHRONOUSLY after the first buffer commit (the compositor
+// maps the window and reports it) — dispatch() roundtrips to catch it.
+static void xdg_toplevel_configure(void* data, xdg_toplevel*, int32_t width,
+                                   int32_t height, wl_array*) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    impl->configured_w = width;
+    impl->configured_h = height;
+    impl->configured = (width > 0 && height > 0);
+}
 
 // xdg_toplevel's remaining events. KWin sends configure_bounds (and may send
 // wm_capabilities); a NULL listener slot aborts libwayland 1.26, so each gets
@@ -409,6 +427,13 @@ void WaylandWindow::dispatch() {
             break; // connection error
         }
     }
+    // D4m: some compositor events arrive ASYNCHRONOUSLY after a request — most
+    // notably the xdg_toplevel size configure that follows a buffer commit (the
+    // compositor maps the window, then reports its size). dispatch_pending is
+    // non-blocking and returns before those arrive, so the configured size
+    // would be missed. A blocking roundtrip waits for the compositor to process
+    // everything we've sent and respond, so the configure is captured.
+    wl_display_roundtrip(impl->display);
 }
 
 float WaylandWindow::dpi() const {
@@ -426,6 +451,19 @@ float WaylandWindow::fractional_scale() const {
 float WaylandWindow::refresh_rate() const {
     // Millihertz -> Hz. 0 when the compositor never sent a mode event.
     return static_cast<float>(impl_->mode_refresh_millihz) / 1000.0f;
+}
+
+bool WaylandWindow::content_size(int& width, int& height) const {
+    // The size from xdg_toplevel.configure. False until a positive-size
+    // configure has arrived (no configure yet, or the compositor reported 0x0).
+    if (!impl_->configured) {
+        width = 0;
+        height = 0;
+        return false;
+    }
+    width = impl_->configured_w;
+    height = impl_->configured_h;
+    return true;
 }
 
 } // namespace diesel

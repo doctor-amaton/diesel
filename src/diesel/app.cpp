@@ -139,6 +139,18 @@ bool App::render_frame() {
     if (!root_ || !window_ || !backend_) {
         return false; // nothing to render, or nowhere to render it
     }
+    // D4m-2: the window's configured size (from the compositor's configure
+    // event, measured in D4m) is the RENDERING AUTHORITY. When the window
+    // reports one, adopt it — overriding set_content_size — so a resize
+    // re-layouts + full-repaints at the new size (the fresh-surface path below
+    // does the heavy lifting). A headless fake window reports none
+    // (content_size returns false), so set_content_size stands for tests.
+    int win_w = 0;
+    int win_h = 0;
+    if (window_->content_size(win_w, win_h)) {
+        content_width_ = win_w;
+        content_height_ = win_h;
+    }
     const int w = content_width_;
     const int h = content_height_;
     if (w <= 0 || h <= 0) {

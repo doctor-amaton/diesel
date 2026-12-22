@@ -173,6 +173,11 @@
       "type": "test",
       "src": ["tests/test_d4_fresh.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_resize": {
+      "type": "test",
+      "src": ["tests/test_d4_resize.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

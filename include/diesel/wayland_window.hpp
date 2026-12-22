@@ -61,6 +61,12 @@ public:
     // compositor did not report a mode. The App's frame pacing targets this.
     float refresh_rate() const override;
 
+    // Content size measured from xdg_toplevel's configure event — the surface
+    // size the compositor gave the window. Returns false if no configure has
+    // arrived yet (or it reported a non-positive size). The App renders at this
+    // size; a change here is a RESIZE event.
+    bool content_size(int& width, int& height) const override;
+
 private:
     WaylandWindowImpl* impl_;
 };
