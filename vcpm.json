@@ -153,6 +153,26 @@
       "type": "test",
       "src": ["tests/test_d4_transform.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_rect": {
+      "type": "test",
+      "src": ["tests/test_d4_rect.cpp"],
+      "deps": ["diesel"]
+    },
+    "test_d4_damage": {
+      "type": "test",
+      "src": ["tests/test_d4_damage.cpp"],
+      "deps": ["diesel"]
+    },
+    "test_d4_retained": {
+      "type": "test",
+      "src": ["tests/test_d4_retained.cpp"],
+      "deps": ["diesel"]
+    },
+    "test_d4_fresh": {
+      "type": "test",
+      "src": ["tests/test_d4_fresh.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

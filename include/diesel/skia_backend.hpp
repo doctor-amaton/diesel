@@ -40,8 +40,8 @@ public:
     }
 
     std::unique_ptr<Surface> make_surface(int width, int height) override;
-    void render(const Component& root, Surface& surface,
-                float time = 0.0f) override;
+    void render(const Component& root, Surface& surface, float time = 0.0f,
+                std::optional<Rect> damage = std::nullopt) override;
 };
 
 } // namespace diesel

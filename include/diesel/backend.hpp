@@ -2,9 +2,11 @@
 #define DIESEL_BACKEND_HPP
 
 #include <diesel/feature_level.hpp>
+#include <diesel/rect.hpp>
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 namespace diesel {
 
@@ -49,8 +51,15 @@ public:
     /// Render the laid-out `root` onto `surface`. `time` is the shader clock
     /// (D4e): backends serving kShader or above bind it to effect time
     /// uniforms so animations run on their own clock.
+    ///
+    /// D4l: `damage` is the retained/damage region — the rect the caller wants
+    /// redrawn. std::nullopt (default) means "the whole surface" (a full
+    /// repaint). A backend serving the retained model redraws ONLY the layers
+    /// intersecting `damage` and retains the rest of the surface; the App
+    /// computes `damage` as the union of the dirty/animating layers' rects.
     virtual void render(const Component& root, Surface& surface,
-                        float time = 0.0f) = 0;
+                        float time = 0.0f,
+                        std::optional<Rect> damage = std::nullopt) = 0;
 
     virtual ~Backend() = default;
 };

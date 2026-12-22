@@ -7,9 +7,11 @@
 
 #include <diesel/component.hpp>
 #include <diesel/compositor.hpp>
+#include <diesel/rect.hpp>
 
 #include "include/core/SkCanvas.h"
 #include "include/core/SkImageInfo.h"
+#include "include/core/SkRect.h"
 #include "include/core/SkSurface.h"
 
 #include <cstdio>
@@ -54,7 +56,8 @@ std::unique_ptr<Surface> SkiaBackend::make_surface(int width, int height) {
     return std::make_unique<SkiaSurface>(std::move(surface));
 }
 
-void SkiaBackend::render(const Component& root, Surface& surface, float time) {
+void SkiaBackend::render(const Component& root, Surface& surface, float time,
+                         std::optional<Rect> damage) {
     // The seam is typed Surface&; the paint path needs the Skia canvas. Check
     // the concrete type honestly (dynamic_cast) rather than blind-casting —
     // a foreign Surface here is a contract violation, and we say so.
@@ -64,7 +67,16 @@ void SkiaBackend::render(const Component& root, Surface& surface, float time) {
                      "SkiaBackend::render: surface is not a SkiaSurface\n");
         return;
     }
-    compositor.render(root, *skia->canvas(), time);
+    if (damage) {
+        // D4l: convert diesel's Rect to Skia's rect AT the boundary — the seam
+        // stays Skia-free; the conversion happens here, once.
+        const SkRect sk_damage =
+            SkRect::MakeXYWH(damage->x(), damage->y(), damage->width(),
+                             damage->height());
+        compositor.render(root, *skia->canvas(), time, &sk_damage);
+    } else {
+        compositor.render(root, *skia->canvas(), time);
+    }
 }
 
 } // namespace diesel

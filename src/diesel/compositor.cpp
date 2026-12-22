@@ -3,6 +3,7 @@
 #include <diesel/component.hpp>
 #include <diesel/transform.hpp>
 
+#include "include/core/SkBlendMode.h"
 #include "include/core/SkColor.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
@@ -17,11 +18,24 @@
 namespace diesel {
 namespace {
 
-void draw_layer(const Component& component, SkCanvas& canvas, float time) {
+void draw_layer(const Component& component, SkCanvas& canvas, float time,
+                const SkRect* damage) {
     const float x = component.x();
     const float y = component.y();
     const float w = component.width();
     const float h = component.height();
+
+    // D4l: when a damage region is set, SKIP layers that do not intersect it —
+    // their pixels are retained on the persistent surface. The layer's layout
+    // bounds are the damage test. (A transformed layer can paint past its
+    // layout bounds; that interaction is a known limitation, refined when
+    // transforms meet damage tracking.)
+    if (damage) {
+        const SkRect bounds = SkRect::MakeXYWH(x, y, w, h);
+        if (!bounds.intersects(*damage)) {
+            return;
+        }
+    }
 
     canvas.save();
 
@@ -86,7 +100,7 @@ void draw_layer(const Component& component, SkCanvas& canvas, float time) {
                   return lhs->z() < rhs->z();
               });
     for (const auto& kid : kids) {
-        draw_layer(*kid, canvas, time);
+        draw_layer(*kid, canvas, time, damage);
     }
 
     canvas.restore();
@@ -94,8 +108,27 @@ void draw_layer(const Component& component, SkCanvas& canvas, float time) {
 
 } // namespace
 
-void Compositor::render(const Component& root, SkCanvas& canvas, float time) {
-    draw_layer(root, canvas, time);
+void Compositor::render(const Component& root, SkCanvas& canvas, float time,
+                        const SkRect* damage) {
+    if (damage) {
+        // D4l: damage render — clear the damaged region, clip to it, redraw
+        // only the layers intersecting it. Everything outside is retained.
+        canvas.save();
+        // Clear the damaged region to transparent. kSrc REPLACES the pixels
+        // (an unambiguous clear that does not rely on clear()'s clip
+        // behavior).
+        SkPaint clear_paint;
+        clear_paint.setBlendMode(SkBlendMode::kSrc);
+        clear_paint.setColor(SK_ColorTRANSPARENT);
+        canvas.drawRect(*damage, clear_paint);
+        // Clip subsequent drawing to the damaged region.
+        canvas.clipRect(*damage);
+        draw_layer(root, canvas, time, damage);
+        canvas.restore();
+    } else {
+        // Full render — the caller clears the surface; draw every layer.
+        draw_layer(root, canvas, time, nullptr);
+    }
 }
 
 } // namespace diesel

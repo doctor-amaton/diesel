@@ -67,7 +67,8 @@ public:
     std::unique_ptr<diesel::Surface> make_surface(int w, int h) override {
         return std::make_unique<FlatSurface>(w, h);
     }
-    void render(const diesel::Component&, diesel::Surface&, float) override {}
+    void render(const diesel::Component&, diesel::Surface&, float,
+                std::optional<diesel::Rect>) override {}
 };
 
 // One opaque GREEN root filling the content. Demands only kFlatFill.

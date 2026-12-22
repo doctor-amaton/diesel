@@ -2,6 +2,7 @@
 #define DIESEL_COMPOSITOR_HPP
 
 #include "include/core/SkCanvas.h"
+#include "include/core/SkRect.h"
 
 namespace diesel {
 
@@ -23,10 +24,15 @@ class Component;
 // onto a Skia canvas with per-layer color, transforms, and SkSL effects. It is
 // no longer a Renderer (that seam is retired); SkiaBackend composes it and
 // hands it the canvas.
+//
+// D4l: `damage` is the retained/damage region. nullptr (default) = a full
+// repaint (the caller clears the surface). A non-null rect = redraw ONLY the
+// layers intersecting it (clearing that region first) and RETAIN the rest of
+// the surface — the retained/damage model's core.
 class Compositor {
 public:
-    void render(const Component& root, SkCanvas& canvas,
-                float time = 0.0f);
+    void render(const Component& root, SkCanvas& canvas, float time = 0.0f,
+                const SkRect* damage = nullptr);
 };
 
 } // namespace diesel

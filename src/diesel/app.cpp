@@ -1,6 +1,7 @@
 #include <diesel/app.hpp>
 
 #include <diesel/component.hpp>
+#include <diesel/rect.hpp>
 #include <diesel/window.hpp>
 
 #include <algorithm>
@@ -54,6 +55,23 @@ void clear_dirty_tree(Component& component) {
     for (const auto& child : component.children()) {
         clear_dirty_tree(*child);
     }
+}
+
+// D4l: the damage region = the union of the DIRTY / ANIMATING components'
+// rects. This is the only region the backend redraws; everything else is
+// RETAINED on the persistent surface. (Layout bounds are the region — a
+// transformed layer can paint past them, a known limitation refined when
+// transforms meet damage tracking.)
+Rect compute_damage(const Component& component) {
+    Rect damage; // empty
+    if (component.is_dirty() || component.is_animating()) {
+        damage = Rect::make_xywh(component.x(), component.y(),
+                                 component.width(), component.height());
+    }
+    for (const auto& child : component.children()) {
+        damage = damage.united_with(compute_damage(*child));
+    }
+    return damage;
 }
 
 } // namespace
@@ -156,19 +174,36 @@ bool App::render_frame() {
         }
         return false;
     }
-    auto surface = backend_->make_surface(w, h);
-    if (!surface) {
-        return false; // allocation failed — honest null
+    // D4l: the PERSISTENT (retained) surface — created once (first frame or
+    // resize), reused across frames. No per-frame reallocation: the backend
+    // redraws only the damage region and RETAINS the rest.
+    bool surface_fresh = false;
+    if (!surface_ || surface_->width() != w || surface_->height() != h) {
+        surface_ = backend_->make_surface(w, h);
+        if (!surface_) {
+            return false; // allocation failed — honest null
+        }
+        surface_fresh = true; // a brand-new surface holds NO retained pixels
     }
-    surface->clear(0); // transparent backdrop
-    backend_->render(*root_, *surface, time);
+
+    // D4l: the damage region. A freshly-created surface (first frame or resize)
+    // has nothing retained -> FULL repaint (even for CLEAN layers, or the
+    // window blanks). Otherwise the damage is the union of the dirty/animating
+    // layers' rects — dirty-only re-rendering.
+    const Rect damage =
+        surface_fresh
+            ? Rect::make_xywh(0.0f, 0.0f, static_cast<float>(w),
+                              static_cast<float>(h))
+            : compute_damage(*root_);
+
+    backend_->render(*root_, *surface_, time, damage);
 
     // D4h: after-paint clear — the tree is now rendered and clean, so the next
     // loop iteration idles instead of repainting an unchanged tree.
     clear_dirty_tree(*root_);
 
     std::vector<uint8_t> pixels(static_cast<size_t>(w) * h * 4);
-    surface->read_pixels(pixels.data(), w * 4);
+    surface_->read_pixels(pixels.data(), w * 4);
 
     // Hand the pixels to the window, then drain events.
     window_->present(pixels.data(), w, h);

@@ -131,6 +131,12 @@ private:
     // make_surface + render + read_pixels. The App borrows it — never owns it.
     Backend* backend_ = nullptr;
 
+    // D4l: the PERSISTENT (retained) surface — created once (first frame or
+    // resize), reused across frames. render_frame renders damage regions into
+    // it; the rest of its pixels are RETAINED (no per-frame reallocation, no
+    // full clear). The App owns it.
+    std::unique_ptr<Surface> surface_;
+
     int content_width_ = 0;
     int content_height_ = 0;
     int max_frames_ = -1; // -1 = unlimited (run until the process ends)
