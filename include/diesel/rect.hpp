@@ -36,6 +36,14 @@ public:
     /// True when the rect has no area (default state, or a zero side).
     bool is_empty() const { return w_ <= 0.0f || h_ <= 0.0f; }
 
+    /// The rect shifted by (dx, dy), size unchanged. D4p-2: the damage model
+    /// carries PARENT-relative rects (a Component's painted_bounds is relative
+    /// to its parent) and translates them into WINDOW space by the accumulated
+    /// ancestor offset; this is that translation, spelled once.
+    Rect translated_by(float dx, float dy) const {
+        return make_xywh(x_ + dx, y_ + dy, w_, h_);
+    }
+
     /// STRICT overlap: edge-touching alone is NOT an intersection.
     bool intersects(const Rect& other) const {
         return x_ < other.right() && other.x() < right() &&

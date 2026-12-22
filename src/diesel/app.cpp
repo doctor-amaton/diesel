@@ -63,13 +63,21 @@ void clear_dirty_tree(Component& component) {
 // TRANSFORMED extent (painted_bounds), not its layout bounds — a rotated layer
 // paints past its layout bounds, and the damage region must cover what it
 // actually paints (the D4l known limitation, now closed).
-Rect compute_damage(const Component& component) {
+//
+// D4p-2: (ox, oy) is the WINDOW-space origin of this component's PARENT (the
+// accumulated ancestor offset), exactly as in the compositor walk. painted_bounds
+// is PARENT-relative, so it is translated into WINDOW space here — the damage
+// region the App hands the backend MUST live in the same space the compositor
+// paints in, or the damage-skip and the begin_damage clear/clip would target the
+// wrong pixels for any nested layer.
+Rect compute_damage(const Component& component, float ox, float oy) {
     Rect damage; // empty
     if (component.is_dirty() || component.is_animating()) {
-        damage = component.painted_bounds();
+        damage = component.painted_bounds().translated_by(ox, oy);
     }
     for (const auto& child : component.children()) {
-        damage = damage.united_with(compute_damage(*child));
+        damage = damage.united_with(
+            compute_damage(*child, ox + component.x(), oy + component.y()));
     }
     return damage;
 }
@@ -226,7 +234,7 @@ bool App::render_frame() {
         surface_fresh
             ? Rect::make_xywh(0.0f, 0.0f, static_cast<float>(w),
                               static_cast<float>(h))
-            : compute_damage(*root_);
+            : compute_damage(*root_, 0.0f, 0.0f);
 
     backend_->render(*root_, *surface_, time, damage);
 
