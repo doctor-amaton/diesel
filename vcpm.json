@@ -30,7 +30,8 @@
         "brotlidec", "brotlicommon", "brotlienc", "bz2", "z", "uuid"
       ]
     },
-    "wayland-client": "*"
+    "wayland-client": "*",
+    "dbus-1": "*"
   },
   "targets": {
     "diesel": {
@@ -257,6 +258,11 @@
     "test_d5e_snapshot": {
       "type": "test",
       "src": ["tests/test_d5e_snapshot.cpp"],
+      "deps": ["diesel"]
+    },
+    "test_d5e_atspi": {
+      "type": "test",
+      "src": ["tests/test_d5e_atspi.cpp"],
       "deps": ["diesel"]
     }
   },
