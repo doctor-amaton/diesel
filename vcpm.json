@@ -228,6 +228,11 @@
       "type": "test",
       "src": ["tests/test_d5c_focus.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5c_traversal": {
+      "type": "test",
+      "src": ["tests/test_d5c_traversal.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

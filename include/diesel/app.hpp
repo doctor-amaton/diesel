@@ -84,6 +84,19 @@ public:
     /// cannot serve the tree.
     FeatureLevel required_feature_level() const;
 
+    // D5c-2: the component currently holding keyboard focus (null = none).
+    std::shared_ptr<Component> focused() const { return focused_; }
+
+    // D5c-2: move focus to the NEXT focusable component in document order
+    // (wrapping from the last back to the first). With nothing focused, focuses
+    // the first. This is the tab-index mechanism; the TAB KEY binding that calls
+    // it is a refinement (needs a neutral key code + modifier state).
+    void focus_next();
+
+    // D5c-2: move focus to the PREVIOUS focusable component (wrapping the other
+    // way). The future Shift-Tab binding calls this.
+    void focus_previous();
+
 protected:
     // D3b: constructor injection. All three default to nullptr, so a headless
     // app (D3a) still constructs with App(); a D4 app injects a real

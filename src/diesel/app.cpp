@@ -110,6 +110,23 @@ bool dispatch_pointer_tree(const Component& component, const PointerEvent& event
     return false;
 }
 
+// D5c-2: collect the FOCUSABLE components of the tree in DOCUMENT order (pre-order
+// DFS: a component, then its children). focus_next/focus_previous walk this list;
+// document order is the tab order until an explicit tab_index refinement demands
+// otherwise.
+void collect_focusables(const std::shared_ptr<Component>& component,
+                        std::vector<std::shared_ptr<Component>>& out) {
+    if (!component) {
+        return;
+    }
+    if (component->is_focusable()) {
+        out.push_back(component);
+    }
+    for (const auto& child : component->children()) {
+        collect_focusables(child, out);
+    }
+}
+
 } // namespace
 
 bool App::has_work() const { return root_ && any_work(*root_); }
@@ -211,6 +228,50 @@ void App::focus(std::shared_ptr<Component> component) {
 void App::dispatch_key(const KeyEvent& event) {
     if (focused_ && focused_->on_key()) {
         focused_->on_key()(event);
+    }
+}
+
+// D5c-2: move focus to the NEXT focusable component in document order, wrapping
+// from the last back to the first. With nothing focused, take the first.
+void App::focus_next() {
+    if (!root_) {
+        return;
+    }
+    std::vector<std::shared_ptr<Component>> focusables;
+    collect_focusables(root_, focusables);
+    if (focusables.empty()) {
+        return; // nothing focusable to move to
+    }
+    auto it = std::find(focusables.begin(), focusables.end(), focused_);
+    if (it == focusables.end()) {
+        focused_ = focusables.front(); // nothing focused yet
+    } else {
+        auto next = std::next(it);
+        if (next == focusables.end()) {
+            next = focusables.begin(); // wrap to the first
+        }
+        focused_ = *next;
+    }
+}
+
+// D5c-2: move focus to the PREVIOUS focusable component, wrapping the other way.
+// With nothing focused, take the last.
+void App::focus_previous() {
+    if (!root_) {
+        return;
+    }
+    std::vector<std::shared_ptr<Component>> focusables;
+    collect_focusables(root_, focusables);
+    if (focusables.empty()) {
+        return;
+    }
+    auto it = std::find(focusables.begin(), focusables.end(), focused_);
+    if (it == focusables.end()) {
+        focused_ = focusables.back(); // nothing focused yet
+    } else if (it == focusables.begin()) {
+        focused_ = focusables.back(); // wrap to the last
+    } else {
+        focused_ = *(std::prev(it));
     }
 }
 

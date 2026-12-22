@@ -108,6 +108,13 @@ public:
         return key_handler_;
     }
 
+    // D5c-2: whether this component can take keyboard focus. Focus traversal
+    // (focus_next/focus_previous) walks the FOCUSABLE components in document
+    // order; a non-focusable component is skipped. Default false — only
+    // interactive components (a Carb button, text input) opt in.
+    void set_focusable(bool focusable) { focusable_ = focusable; }
+    bool is_focusable() const { return focusable_; }
+
     /// Take this component out of Yoga's flow and pin it at (x, y) — the
     /// compositor's tool for overlapping layers.
     void set_absolute_position(float x, float y);
@@ -205,6 +212,7 @@ private:
     std::string effect_;          // empty SkSL = no runtime effect
     bool dirty_{true};            // fresh = needs its first render
     bool animating_{false};       // wants continuous frames (animated effect)
+    bool focusable_{false};       // D5c-2: can take keyboard focus
     std::function<void(const PointerEvent&)> pointer_handler_; // D5b-4 input
     std::function<void(const KeyEvent&)> key_handler_;         // D5c-1 input
 };
