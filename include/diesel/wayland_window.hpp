@@ -75,6 +75,23 @@ public:
     // would block indefinitely; the App passes 0 for a non-blocking idle drain.
     bool wait_for_event(int timeout_ms) override;
 
+    // D5b: register the handler for keyboard input (the Window seam's virtual,
+    // overridden here to STORE the handler in the Impl — the wl_keyboard listener
+    // invokes it when a key event arrives from the compositor).
+    void set_key_handler(std::function<void(const KeyEvent&)> handler) override;
+
+    // D5b: register the handler for pointer input (button press/release). The
+    // wl_pointer listener invokes it.
+    void set_pointer_handler(
+            std::function<void(const PointerEvent&)> handler) override;
+
+    // D5b: whether the real input path is bound — true once wl_seat is bound AND
+    // BOTH wl_keyboard and wl_pointer were created (their listeners attached in
+    // the same code path). This is the STRUCTURAL proof that compositor input can
+    // reach the seam; a client cannot inject events, so this is the honest,
+    // testable contract (see test_d5b_wayland_input).
+    bool input_bound() const;
+
 private:
     WaylandWindowImpl* impl_;
 };

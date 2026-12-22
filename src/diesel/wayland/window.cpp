@@ -79,6 +79,27 @@ struct WaylandWindowImpl {
     // The wl_shm format in use — ARGB8888 carries per-pixel alpha.
     uint32_t format = WL_SHM_FORMAT_ARGB8888;
 
+    // D5b: the input path. wl_seat is bound from the registry; its capabilities
+    // event spawns wl_keyboard + wl_pointer (created only when the seat offers
+    // the capability). The free-function listeners feed the seam by invoking the
+    // registered handlers.
+    wl_seat* seat = nullptr;
+    wl_keyboard* keyboard = nullptr;
+    wl_pointer* pointer = nullptr;
+
+    // The handlers registered via the Window seam (set_key_handler /
+    // set_pointer_handler store here; the wl_keyboard/wl_pointer listeners call
+    // them when a real event arrives). Empty = no handler = event dropped.
+    std::function<void(const KeyEvent&)> key_handler;
+    std::function<void(const PointerEvent&)> pointer_handler;
+
+    // Last pointer position in surface-local coordinates, tracked from
+    // wl_pointer.motion/enter. A wl_pointer.button event carries NO position (the
+    // protocol says "the location of the click is given by the last motion"), so
+    // the button handler reads these.
+    double last_pointer_x = 0.0;
+    double last_pointer_y = 0.0;
+
     ~WaylandWindowImpl() {
         if (buffer) wl_buffer_destroy(buffer);
         if (pool) wl_shm_pool_destroy(pool);
@@ -91,6 +112,10 @@ struct WaylandWindowImpl {
         if (fractional_scale_manager) {
             wp_fractional_scale_manager_v1_destroy(fractional_scale_manager);
         }
+        // D5b: release the input objects before the display disconnects.
+        if (pointer) wl_pointer_destroy(pointer);
+        if (keyboard) wl_keyboard_destroy(keyboard);
+        if (seat) wl_seat_destroy(seat);
         if (surface) wl_surface_destroy(surface);
         if (output) wl_output_destroy(output);
         if (wm_base) xdg_wm_base_destroy(wm_base);
@@ -202,6 +227,182 @@ static const struct wp_fractional_scale_v1_listener kFractionalScaleListener = {
     fractional_scale_preferred,
 };
 
+// ---------------------------------------------------------------------------
+// D5b: input listeners — wl_seat, wl_keyboard, wl_pointer. Every opcode gets a
+// handler: libwayland 1.26 ABORTS the moment an event arrives whose listener
+// slot is NULL, and KWin ships newer events than the bind version promises (the
+// wl_output lesson). Most slots are no-ops for D5b — focus (D5c), scroll, IME
+// (D5d) are later rungs — but the ones that matter feed the seam.
+// ---------------------------------------------------------------------------
+
+// wl_keyboard.keymap: a fd to the keymap. D5b only needs key CODES (not
+// characters), so the keymap is unused — close the fd so it does not leak.
+// D5d (IME/text) will mmap it to translate codes into characters.
+static void keyboard_keymap(void*, wl_keyboard*, uint32_t, int32_t fd,
+                            uint32_t) {
+    if (fd >= 0) {
+        close(fd);
+    }
+}
+
+// wl_keyboard.enter/leave: keyboard focus arriving/leaving this surface. Focus
+// tracking is D5c; for D5b these are no-ops that keep the slots non-NULL.
+static void keyboard_enter(void*, wl_keyboard*, uint32_t, wl_surface*,
+                           wl_array*) {}
+
+static void keyboard_leave(void*, wl_keyboard*, uint32_t, wl_surface*) {}
+
+// wl_keyboard.key: a key press or release. Feed the seam — KeyEvent{key,
+// pressed}. `key` is the platform (evdev) key code, passed through as the
+// backend-neutral int (a neutral mapping table is a cross-backend refinement for
+// when a second backend lands). state: 1 = pressed, 0 = released.
+static void keyboard_key(void* data, wl_keyboard*, uint32_t, uint32_t,
+                         uint32_t key, uint32_t state) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    if (impl->key_handler) {
+        impl->key_handler(KeyEvent{static_cast<int>(key),
+                                   state == WL_KEYBOARD_KEY_STATE_PRESSED});
+    }
+}
+
+// wl_keyboard.modifiers / repeat_info: modifier state and repeat rate. Not
+// consumed for D5b (no modifier handling yet); no-ops that keep the slots
+// non-NULL.
+static void keyboard_modifiers(void*, wl_keyboard*, uint32_t, uint32_t,
+                               uint32_t, uint32_t, uint32_t) {}
+
+static void keyboard_repeat_info(void*, wl_keyboard*, int32_t, int32_t) {}
+
+static const struct wl_keyboard_listener kKeyboardListener = {
+    keyboard_keymap,     // keymap
+    keyboard_enter,      // enter
+    keyboard_leave,      // leave
+    keyboard_key,        // key
+    keyboard_modifiers,  // modifiers
+    keyboard_repeat_info // repeat_info
+};
+
+// Map a Linux input button code to diesel's neutral button index (0 left,
+// 1 right, 2 middle). Any other button passes through unchanged.
+static int map_pointer_button(uint32_t button) {
+    switch (button) {
+        case 0x110:
+            return 0; // BTN_LEFT
+        case 0x111:
+            return 1; // BTN_RIGHT
+        case 0x112:
+            return 2; // BTN_MIDDLE
+        default:
+            return static_cast<int>(button);
+    }
+}
+
+// wl_pointer.enter/leave: pointer focus arriving/leaving this surface. Hover
+// dispatch is a later refinement; enter ALSO carries a position, which we capture
+// (a button could arrive before any motion event).
+static void pointer_enter(void* data, wl_pointer*, uint32_t, wl_surface*,
+                          wl_fixed_t x, wl_fixed_t y) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    impl->last_pointer_x = wl_fixed_to_double(x);
+    impl->last_pointer_y = wl_fixed_to_double(y);
+}
+
+static void pointer_leave(void*, wl_pointer*, uint32_t, wl_surface*) {}
+
+// wl_pointer.motion: the pointer moved. Track the position — a wl_pointer.button
+// event carries NO position (the protocol: "the location of the click is given
+// by the last motion"), so the button handler reads these.
+static void pointer_motion(void* data, wl_pointer*, uint32_t, wl_fixed_t x,
+                           wl_fixed_t y) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    impl->last_pointer_x = wl_fixed_to_double(x);
+    impl->last_pointer_y = wl_fixed_to_double(y);
+}
+
+// wl_pointer.button: a button press or release at the last tracked position.
+// Feed the seam — PointerEvent{last_x, last_y, button, pressed}.
+static void pointer_button(void* data, wl_pointer*, uint32_t, uint32_t,
+                           uint32_t button, uint32_t state) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    if (impl->pointer_handler) {
+        impl->pointer_handler(PointerEvent{impl->last_pointer_x,
+                                           impl->last_pointer_y,
+                                           map_pointer_button(button),
+                                           state ==
+                                               WL_POINTER_BUTTON_STATE_PRESSED});
+    }
+}
+
+// wl_pointer.axis and its companions: scroll events. Scroll dispatch is a later
+// refinement (a test will demand it); no-ops that keep the slots non-NULL.
+static void pointer_axis(void*, wl_pointer*, uint32_t, uint32_t, wl_fixed_t) {}
+
+static void pointer_frame(void*, wl_pointer*) {}
+
+static void pointer_axis_source(void*, wl_pointer*, uint32_t) {}
+
+static void pointer_axis_stop(void*, wl_pointer*, uint32_t, uint32_t) {}
+
+static void pointer_axis_discrete(void*, wl_pointer*, uint32_t, int32_t) {}
+
+static void pointer_axis_value120(void*, wl_pointer*, uint32_t, int32_t) {}
+
+static void pointer_axis_relative_direction(void*, wl_pointer*, uint32_t,
+                                            uint32_t) {}
+
+// wl_pointer.warp: the pointer moved without a device event (the surface moved,
+// or confinement changed). Track the position like motion.
+static void pointer_warp(void* data, wl_pointer*, wl_fixed_t x, wl_fixed_t y) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    impl->last_pointer_x = wl_fixed_to_double(x);
+    impl->last_pointer_y = wl_fixed_to_double(y);
+}
+
+static const struct wl_pointer_listener kPointerListener = {
+    pointer_enter,                   // enter
+    pointer_leave,                   // leave
+    pointer_motion,                  // motion
+    pointer_button,                  // button
+    pointer_axis,                    // axis
+    pointer_frame,                   // frame
+    pointer_axis_source,             // axis_source
+    pointer_axis_stop,               // axis_stop
+    pointer_axis_discrete,           // axis_discrete
+    pointer_axis_value120,           // axis_value120
+    pointer_axis_relative_direction, // axis_relative_direction
+    pointer_warp                     // warp
+};
+
+// wl_seat.capabilities: which input devices this seat has. Create the
+// keyboard/pointer ONLY when the seat offers the capability (protocol-correct),
+// and attach their listeners in the same code path — so input_bound() being true
+// guarantees the listeners are wired. Guarded so a later capabilities event (a
+// seat regaining a capability) does not create a duplicate object.
+static void seat_capabilities(void* data, wl_seat* seat, uint32_t capabilities) {
+    auto* impl = static_cast<WaylandWindowImpl*>(data);
+    if ((capabilities & WL_SEAT_CAPABILITY_KEYBOARD) && !impl->keyboard) {
+        impl->keyboard = wl_seat_get_keyboard(seat);
+        if (impl->keyboard) {
+            wl_keyboard_add_listener(impl->keyboard, &kKeyboardListener, impl);
+        }
+    }
+    if ((capabilities & WL_SEAT_CAPABILITY_POINTER) && !impl->pointer) {
+        impl->pointer = wl_seat_get_pointer(seat);
+        if (impl->pointer) {
+            wl_pointer_add_listener(impl->pointer, &kPointerListener, impl);
+        }
+    }
+}
+
+// wl_seat.name: the seat's identifier. Not consumed for D5b (single-seat);
+// no-op that keeps the slot non-NULL.
+static void seat_name(void*, wl_seat*, const char*) {}
+
+static const struct wl_seat_listener kSeatListener = {
+    seat_capabilities, // capabilities
+    seat_name          // name
+};
+
 static void registry_global(void* data, wl_registry* registry, uint32_t name,
                             const char* interface, uint32_t version) {
     auto* impl = static_cast<WaylandWindowImpl*>(data);
@@ -263,6 +464,18 @@ static void registry_global(void* data, wl_registry* registry, uint32_t name,
                 wl_registry_bind(registry, name,
                                  &wp_fractional_scale_manager_v1_interface,
                                  version < 1 ? version : 1));
+    } else if (std::strcmp(interface, wl_seat_interface.name) == 0) {
+        // D5b: bind the seat. Its capabilities event spawns wl_keyboard +
+        // wl_pointer (seat_capabilities above). Bind at v1: capabilities is all
+        // we need (name is cosmetic, single-seat).
+        impl->seat = static_cast<wl_seat*>(
+            wl_registry_bind(registry, name, &wl_seat_interface,
+                             version < 1 ? version : 1));
+        if (impl->seat) {
+            // STATIC storage duration is mandatory (wl_seat_add_listener stores
+            // the listener pointer, no copy) — the same law as wl_output.
+            wl_seat_add_listener(impl->seat, &kSeatListener, impl);
+        }
     }
 }
 
@@ -490,6 +703,26 @@ bool WaylandWindow::wait_for_event(int timeout_ms) {
     // Readable means events pending. POLLERR/POLLHUP are not events (the
     // connection broke); only POLLIN counts as a deliverable wake.
     return (pfd.revents & POLLIN) != 0;
+}
+
+// D5b: store the key handler in the Impl. The wl_keyboard listener (keyboard_key)
+// invokes it when a real key event arrives from the compositor.
+void WaylandWindow::set_key_handler(std::function<void(const KeyEvent&)> handler) {
+    impl_->key_handler = std::move(handler);
+}
+
+// D5b: store the pointer handler in the Impl. The wl_pointer listener
+// (pointer_button) invokes it when a real button event arrives.
+void WaylandWindow::set_pointer_handler(
+        std::function<void(const PointerEvent&)> handler) {
+    impl_->pointer_handler = std::move(handler);
+}
+
+// D5b: true once wl_seat is bound AND both wl_keyboard and wl_pointer were
+// created (seat_capabilities attaches their listeners in the same code path, so
+// "bound" guarantees "listening").
+bool WaylandWindow::input_bound() const {
+    return impl_->keyboard != nullptr && impl_->pointer != nullptr;
 }
 
 } // namespace diesel
