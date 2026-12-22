@@ -197,6 +197,24 @@ void SkiaLayerPainter::paint_layer(const Rect& bounds, uint32_t argb,
             if (result.effect->findUniform("u_press")) {
                 builder.uniform("u_press") = press;
             }
+            // D5j-3a: layer geometry. The probe proved an SkRuntimeEffect's
+            // inCoords is CANVAS-space, so a layer-local effect (the glass
+            // gradient / top highlight / inner shadow) must localize:
+            // local = inCoords - origin, normalized by size. Bound from the
+            // bounds the painter already holds — measured at paint time, never
+            // hardcoded. Same findUniform guard as u_time/u_press.
+            if (result.effect->findUniform("u_ox")) {
+                builder.uniform("u_ox") = bounds.x();
+            }
+            if (result.effect->findUniform("u_oy")) {
+                builder.uniform("u_oy") = bounds.y();
+            }
+            if (result.effect->findUniform("u_w")) {
+                builder.uniform("u_w") = bounds.width();
+            }
+            if (result.effect->findUniform("u_h")) {
+                builder.uniform("u_h") = bounds.height();
+            }
             paint.setShader(builder.makeShader());
         } else {
             std::fprintf(stderr, "SkSL compile error: %s\n",
