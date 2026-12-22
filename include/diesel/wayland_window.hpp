@@ -93,6 +93,12 @@ public:
     void set_pointer_handler(
             std::function<void(const PointerEvent&)> handler) override;
 
+    // D5j-5: register the handler for pointer motion. The wl_pointer.motion
+    // listener invokes it with the surface-local position, feeding the tracked
+    // pointer position so the mouse-relative glass follows the cursor.
+    void set_motion_handler(
+            std::function<void(float, float)> handler) override;
+
     // D5b: whether the real input path is bound — true once wl_seat is bound AND
     // BOTH wl_keyboard and wl_pointer were created (their listeners attached in
     // the same code path). This is the STRUCTURAL proof that compositor input can

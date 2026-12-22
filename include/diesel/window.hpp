@@ -107,6 +107,19 @@ public:
         (void)handler;
     }
 
+    // D5j-5: register the handler for POINTER MOTION (the cursor moved, with
+    // window-space position). The window calls it on every motion event
+    // (Wayland: wl_pointer.motion; Win32: WM_MOUSEMOVE). This feeds the tracked
+    // pointer position (diesel::pointer_position()) so the mouse-relative glass
+    // — the Vista shine/glow that follows the cursor relative to each layer —
+    // can update. NON-PURE with a no-op default — the same pattern as the other
+    // input handlers; a window with no motion support (or a test fake) simply
+    // never calls it.
+    virtual void set_motion_handler(
+            std::function<void(float x, float y)> handler) {
+        (void)handler;
+    }
+
     // D5d-1: register the handler for IME text composition. The window calls it
     // when a composition event arrives (Wayland: zwp_text_input_v3.preedit_string
     // / commit_string; a test fake: a queued event). NON-PURE with a no-op

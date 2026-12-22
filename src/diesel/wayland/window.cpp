@@ -111,6 +111,12 @@ struct WaylandWindowImpl {
     std::function<void(const KeyEvent&)> key_handler;
     std::function<void(const PointerEvent&)> pointer_handler;
 
+    // D5j-5: the pointer-motion handler (set_motion_handler stores here; the
+    // wl_pointer.motion listener invokes it with the surface-local position).
+    // Empty = no handler = the motion is tracked but not dispatched. Feeds the
+    // tracked pointer position so the mouse-relative glass can follow the cursor.
+    std::function<void(float, float)> motion_handler;
+
     // D5h-3: the close-request handler (set_close_handler stores here; the
     // xdg_toplevel.close listener invokes it). Empty = no handler = the close
     // request is dropped (the window stays up — the hostage situation).
@@ -368,6 +374,15 @@ static void pointer_motion(void* data, wl_pointer*, uint32_t, wl_fixed_t x,
     auto* impl = static_cast<WaylandWindowImpl*>(data);
     impl->last_pointer_x = wl_fixed_to_double(x);
     impl->last_pointer_y = wl_fixed_to_double(y);
+    // D5j-5: dispatch the motion so the tracked pointer position (and the
+    // mouse-relative glass) follows the cursor. Surface-local == window space
+    // for a single window (the same coordinates pointer_button feeds the
+    // hit-test), so the position crosses the seam as-is.
+    if (impl->motion_handler) {
+        impl->motion_handler(
+            static_cast<float>(impl->last_pointer_x),
+            static_cast<float>(impl->last_pointer_y));
+    }
 }
 
 // wl_pointer.button: a button press or release at the last tracked position.
@@ -975,6 +990,13 @@ void WaylandWindow::set_close_handler(std::function<void()> handler) {
 void WaylandWindow::set_pointer_handler(
         std::function<void(const PointerEvent&)> handler) {
     impl_->pointer_handler = std::move(handler);
+}
+
+// D5j-5: store the pointer-motion handler in the Impl. The wl_pointer.motion
+// listener (pointer_motion) invokes it when the cursor moves.
+void WaylandWindow::set_motion_handler(
+        std::function<void(float, float)> handler) {
+    impl_->motion_handler = std::move(handler);
 }
 
 // D5b: true once wl_seat is bound AND both wl_keyboard and wl_pointer were

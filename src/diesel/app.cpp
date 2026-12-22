@@ -452,6 +452,20 @@ void App::run() {
         dispatch_pointer(event);
     });
 
+    // D5j-5: wire the window's POINTER MOTION into the tracked pointer position
+    // so the mouse-relative glass (the Vista shine/glow) follows the cursor.
+    // Update the position, mark the tree dirty (the shader re-renders only on a
+    // dirty tree), and wake the idle loop so the repaint happens at once. When
+    // the mouse stops, no motion arrives, nothing is dirtied, and the loop idles
+    // again — graceful idle holds.
+    window_->set_motion_handler([this](float x, float y) {
+        pointer_position() = {x, y};
+        if (root_) {
+            root_->mark_dirty();
+        }
+        signal_work();
+    });
+
     // D5c-1: wire the window's key events into the App's dispatch. The handler
     // fires when the window delivers a key event (Wayland: wl_keyboard.key);
     // the App routes it to the focused component.

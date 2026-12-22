@@ -314,6 +314,11 @@
       "type": "test",
       "src": ["tests/test_d5j_mouse_uniform.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5j_motion": {
+      "type": "test",
+      "src": ["tests/test_d5j_motion.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
