@@ -9,9 +9,10 @@
 // (pressed darker than at rest). Colors are tuned live against the Commander's
 // eye; the MATH is what this test owns.
 //
-// The effect string here is the CANONICAL glass effect — carb's glass_button
-// carries an identical copy (carb cannot be included by diesel, so the two are
-// kept in sync by hand; change one, change both).
+// The effect under test is the CANONICAL glass effect (tests/glass_effect.hpp,
+// shared with test_d5j_glass_shine). carb's glass_button carries an identical
+// copy (carb cannot be included by diesel, so the two are kept in sync by hand;
+// change one, change both).
 #include <diesel/component.hpp>
 #include <diesel/compositor.hpp>
 #include <diesel/skia_backend.hpp>
@@ -21,45 +22,14 @@
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkSurface.h"
 
+#include "glass_effect.hpp"
+
 #include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <vector>
 
 namespace {
-
-// THE glass effect (canonical — mirrors carb's copy).
-const char* kGlassEffect =
-    "uniform float u_ox; uniform float u_oy; "
-    "uniform float u_w;  uniform float u_h;  "
-    "uniform float u_press;                          \n"
-    "vec4 main(vec2 inCoords) {                      \n"
-    "  vec2 local = inCoords - vec2(u_ox, u_oy);     \n"
-    "  float ly = local.y / max(u_h, 1.0);           \n"
-    // glossy blue body: bright top -> deep blue bottom
-    "  vec3 col = mix(vec3(0.55,0.70,0.90),          \n"
-    "                 vec3(0.13,0.27,0.52), ly);     \n"
-    // top shine: a bright band catching the light across the upper region
-    "  col += vec3(smoothstep(0.5, 0.0, ly) * 0.35); \n"
-    // depressed: the body darkens, and an inner shadow bites the edges
-    "  col *= (1.0 - u_press * 0.20);                \n"
-    "  float edge = min(min(local.x, u_w - local.x), \n"
-    "                   min(local.y, u_h - local.y));\n"
-    "  float inner = (1.0 - smoothstep(0.0, 5.0, edge)) * u_press;\n"
-    "  col *= (1.0 - inner * 0.5);                   \n"
-    // D5j-5b: ROUNDED CORNERS via a signed-distance field. The rounded-rect
-    // SDF yields coverage 1 inside the shape, 0 outside, anti-aliased at the
-    // edge; the color is premultiplied by coverage so the corners are truly
-    // transparent (the root shows through), not a dark halo.
-    "  float radius = 8.0;                           \n"
-    "  vec2 halfSize = vec2(u_w, u_h) * 0.5;         \n"
-    "  vec2 p = local - halfSize;                    \n"
-    "  vec2 q = abs(p) - halfSize + radius;          \n"
-    "  float sd = min(max(q.x, q.y), 0.0)            \n"
-    "           + length(max(q, 0.0)) - radius;      \n"
-    "  float cov = 1.0 - smoothstep(-1.0, 1.0, sd);  \n"
-    "  return vec4(clamp(col, 0.0, 1.0) * cov, cov); \n"
-    "}";
 
 int luma(uint32_t p) {
     return ((p >> 16) & 0xFF) + ((p >> 8) & 0xFF) + (p & 0xFF);

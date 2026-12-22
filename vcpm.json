@@ -319,6 +319,11 @@
       "type": "test",
       "src": ["tests/test_d5j_motion.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5j_glass_shine": {
+      "type": "test",
+      "src": ["tests/test_d5j_glass_shine.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
