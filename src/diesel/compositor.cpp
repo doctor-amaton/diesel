@@ -49,7 +49,11 @@ void draw_layer(const Component& component, LayerPainter& painter, float time,
     // D2b: the layer's transform is applied around its CENTER; children painted
     // before pop_layer inherit it (the painter owns the transform/clip state).
     painter.push_layer(bounds, component.transform());
-    painter.paint_layer(bounds, component.color(), component.effect(), time);
+    // D5j-2: the component's depression amount crosses the seam so the glass
+    // shader can bind it as u_press (the inner shadow reads it). Effects with no
+    // u_press ignore it — the findUniform guard in the painter skips the bind.
+    painter.paint_layer(bounds, component.color(), component.effect(), time,
+                        component.press_amount());
     // D5a: paint the layer's text label (if any) ON TOP of its background and
     // UNDER its children — the text is backend-agnostic data; the painter owns
     // the glyphs. The compositor only calls this when text is present, so a

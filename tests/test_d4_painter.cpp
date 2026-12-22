@@ -42,7 +42,7 @@ public:
         pushed.push_back(bounds);
     }
     void paint_layer(const diesel::Rect& bounds, uint32_t argb,
-                     const std::string&, float) override {
+                     const std::string&, float, float) override {
         painted.push_back(Painted{bounds, argb});
     }
     void pop_layer() override {}

@@ -294,6 +294,11 @@
       "type": "test",
       "src": ["tests/test_d5j_spring_loop.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5j_press_uniform": {
+      "type": "test",
+      "src": ["tests/test_d5j_press_uniform.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

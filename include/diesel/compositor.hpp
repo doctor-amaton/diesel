@@ -44,9 +44,14 @@ public:
     // Paint one layer's rect: a flat ARGB color, or `effect` (an SkSL source
     // string) compiled as the paint shader — empty effect = flat fill. `time`
     // is the shader clock, bound to a `uniform float u_time` when the effect
-    // declares one, so animated effects run on their own clock.
+    // declares one, so animated effects run on their own clock. `press` is the
+    // component's depression amount (D5j: the press-spring), bound to a
+    // `uniform float u_press` when the effect declares one — the glass button's
+    // inner shadow reads it. Both are guarded by findUniform: an effect that
+    // declares neither skips both binds and renders exactly as before.
     virtual void paint_layer(const Rect& bounds, uint32_t argb,
-                             const std::string& effect, float time) = 0;
+                             const std::string& effect, float time,
+                             float press) = 0;
 
     // D5a: paint a layer's TEXT label in `argb`, centered in `bounds`. The text
     // is backend-agnostic DATA (a string) crossing the seam; each backend renders

@@ -164,7 +164,8 @@ void SkiaLayerPainter::push_layer(const Rect& bounds, const Transform& xform) {
 }
 
 void SkiaLayerPainter::paint_layer(const Rect& bounds, uint32_t argb,
-                                   const std::string& effect, float time) {
+                                   const std::string& effect, float time,
+                                   float press) {
     const SkRect rect =
         SkRect::MakeXYWH(bounds.x(), bounds.y(), bounds.width(), bounds.height());
     SkPaint paint;
@@ -188,6 +189,13 @@ void SkiaLayerPainter::paint_layer(const Rect& bounds, uint32_t argb,
             SkRuntimeEffectBuilder builder(result.effect);
             if (result.effect->findUniform("u_time")) {
                 builder.uniform("u_time") = time;
+            }
+            // D5j-2: the press-spring. If the effect declares `uniform float
+            // u_press`, bind the component's depression amount into it — the
+            // glass button's inner shadow reads u_press to paint the depressed
+            // state. Same findUniform guard: an effect with no u_press skips it.
+            if (result.effect->findUniform("u_press")) {
+                builder.uniform("u_press") = press;
             }
             paint.setShader(builder.makeShader());
         } else {
