@@ -87,7 +87,13 @@ bool App::render_frame() {
         return false;
     }
     surface->getCanvas()->clear(SK_ColorTRANSPARENT);
-    renderer_->render(*root_, *surface->getCanvas());
+
+    // D4: the shader clock — elapsed time since run() started. The Compositor
+    // binds this to u_time so effects animate on their own clock; the
+    // placeholder renderer ignores it.
+    const float time = std::chrono::duration<float>(
+        std::chrono::steady_clock::now() - start_time_).count();
+    renderer_->render(*root_, *surface->getCanvas(), time);
 
     // D4h: after-paint clear — the tree is now rendered and clean, so the next
     // loop iteration idles instead of repainting an unchanged tree.
@@ -111,6 +117,10 @@ void App::run() {
     if (!window_->create(content_width_, content_height_)) {
         return; // the window refused to map
     }
+
+    // D4: the shader clock starts now; render_frame computes elapsed time from
+    // this so the Compositor can animate effects on their own clock.
+    start_time_ = std::chrono::steady_clock::now();
 
     // The frame loop (D4h: work-driven). max_frames_ bounds it for tests; -1
     // runs until the process ends. Each iteration renders ONLY when there is

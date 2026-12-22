@@ -4,6 +4,7 @@
 #include <diesel/scheduler.hpp>
 #include <diesel/window.hpp>
 
+#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -99,6 +100,11 @@ private:
     int content_width_ = 0;
     int content_height_ = 0;
     int max_frames_ = -1; // -1 = unlimited (run until the process ends)
+
+    // D4: the shader clock's origin — set when run() starts. render_frame
+    // computes elapsed time from it and hands it to the renderer, so the
+    // Compositor can bind u_time and effects animate on their own clock.
+    std::chrono::steady_clock::time_point start_time_;
 };
 
 } // namespace diesel

@@ -31,7 +31,8 @@ void draw_tree(const Component& component, SkCanvas& canvas, int depth) {
 
 } // namespace
 
-void Renderer::render(const Component& root, SkCanvas& canvas) {
+void Renderer::render(const Component& root, SkCanvas& canvas, float time) {
+    (void)time; // the placeholder has no shader clock; the Compositor binds it
     draw_tree(root, canvas, 0);
 }
 
