@@ -67,6 +67,14 @@ public:
     // size; a change here is a RESIZE event.
     bool content_size(int& width, int& height) const override;
 
+    // D4o: the idle-wake, Wayland-idiomatic. Blocks on the wl_display fd via
+    // poll(2) — the kernel puts the thread to sleep and INTERRUPTS it the instant
+    // the compositor drops events on the fd (no spin, no busy-wait). Returns true
+    // if the fd is readable (events pending) within timeout_ms, false on timeout.
+    // This does NOT dispatch — the App calls dispatch() to drain. timeout_ms < 0
+    // would block indefinitely; the App passes 0 for a non-blocking idle drain.
+    bool wait_for_event(int timeout_ms) override;
+
 private:
     WaylandWindowImpl* impl_;
 };

@@ -48,6 +48,30 @@ public:
         height = 0;
         return false;
     }
+
+    // D4o: the idle-wake seam — the INTERRUPT-driven event wait. Block until a
+    // platform event (resize, input, expose) arrives, or timeout_ms elapses;
+    // returns true if an event was delivered, false on timeout. Each backend
+    // fills this in idiomatically — the API shape is platform-neutral (no
+    // platform types cross this seam), so it is satisfiable on every target:
+    //   Wayland:      poll(wl_display_get_fd) — the kernel blocks the thread
+    //                 and wakes it on an event; interrupt-driven, no spin.
+    //   Win32:        MsgWaitForMultipleObjects on the HWND message queue —
+    //                 the OS wakes the thread on WM_SIZE / input.
+    //   macOS:        (second-class for now) a CFRunLoop source / poll on the fd.
+    //   Headless/fake: no events — return false (the reactive cv wake carries
+    //                 the loop, so fakes are undisturbed).
+    // The App's idle path calls this to wake on platform events instead of
+    // missing them (D4m's limit: a resize while idle went unnoticed). It is
+    // also the logic→render signal path the committed threading architecture
+    // (ARCHITECTURE.md) is built on. timeout_ms is in milliseconds; the App
+    // derives it from the pacing target, never hardcoded. Non-pure with a false
+    // default so window fakes are undisturbed — the refresh_rate()/content_size()
+    // pattern.
+    virtual bool wait_for_event(int timeout_ms) {
+        (void)timeout_ms;
+        return false;
+    }
 };
 
 } // namespace diesel

@@ -183,6 +183,11 @@
       "type": "test",
       "src": ["tests/test_d4_painter.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_idlewake": {
+      "type": "test",
+      "src": ["tests/test_d4_idlewake.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

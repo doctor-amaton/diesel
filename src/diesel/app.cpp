@@ -130,9 +130,29 @@ void App::wait_for_work() {
     // for work and lets bounded test runs terminate.
     const auto idle_timeout = std::chrono::microseconds(
         static_cast<long>(1000000.0f / target_frame_rate()));
-    std::unique_lock<std::mutex> lock(work_mutex_);
-    work_cv_.wait_for(lock, idle_timeout, [this] { return work_pending_; });
-    work_pending_ = false;
+    {
+        std::unique_lock<std::mutex> lock(work_mutex_);
+        work_cv_.wait_for(lock, idle_timeout, [this] { return work_pending_; });
+        work_pending_ = false;
+    }
+
+    // D4o: drain PLATFORM events (resize, input) that arrived while idle — the
+    // event-wake seam. wait_for_event(0) is a NON-BLOCKING check on a real
+    // backend (Wayland: poll the display fd with 0 timeout; Win32: peek the
+    // message queue) and a no-op on a headless fake (returns false, so the
+    // reactive cv wake above still carries the loop — test_d4_wake undisturbed).
+    // A delivered event is dispatched and marks the tree dirty, so the NEXT
+    // frame re-layouts + re-renders at the window's (authoritative) size —
+    // closing D4m's limit that a resize while idle went unnoticed. This is the
+    // logic→render signal path the committed threading architecture
+    // (ARCHITECTURE.md) is built on. No busy-wait: the cv above blocks; this is
+    // a single non-blocking drain per idle period.
+    if (window_ && window_->wait_for_event(0)) {
+        window_->dispatch();
+        if (root_) {
+            root_->mark_dirty(); // platform state changed — repaint it
+        }
+    }
 }
 
 bool App::render_frame() {

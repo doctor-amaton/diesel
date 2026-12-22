@@ -23,6 +23,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include <fcntl.h>
+#include <poll.h>
 
 #include <cstdint>
 #include <cstdlib>
@@ -464,6 +465,31 @@ bool WaylandWindow::content_size(int& width, int& height) const {
     width = impl_->configured_w;
     height = impl_->configured_h;
     return true;
+}
+
+// D4o: the idle-wake, Wayland-idiomatic. poll(2) on the wl_display fd is a
+// KERNEL-BLOCKING wait — the thread sleeps and the kernel INTERRUPTS it the
+// instant the compositor drops events on the fd. This is not polling in the
+// busy-wait sense; it is the interrupt the Commander asked for. Returns true if
+// the fd became readable (events pending) within timeout_ms. Does NOT dispatch —
+// the App drains via dispatch() so the event-wait and the event-processing stay
+// separate (the seam reports, the App decides).
+bool WaylandWindow::wait_for_event(int timeout_ms) {
+    if (!impl_->display) {
+        return false; // no connection — nothing to wait on
+    }
+    const int fd = wl_display_get_fd(impl_->display);
+    if (fd < 0) {
+        return false;
+    }
+    struct pollfd pfd = {fd, POLLIN, 0};
+    const int ret = ::poll(&pfd, 1, timeout_ms);
+    if (ret <= 0) {
+        return false; // timeout or error — no event
+    }
+    // Readable means events pending. POLLERR/POLLHUP are not events (the
+    // connection broke); only POLLIN counts as a deliverable wake.
+    return (pfd.revents & POLLIN) != 0;
 }
 
 } // namespace diesel
