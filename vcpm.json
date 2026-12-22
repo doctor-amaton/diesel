@@ -233,6 +233,11 @@
       "type": "test",
       "src": ["tests/test_d5c_traversal.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5d_ime": {
+      "type": "test",
+      "src": ["tests/test_d5d_ime.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

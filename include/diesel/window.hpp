@@ -95,6 +95,16 @@ public:
             std::function<void(const PointerEvent&)> handler) {
         (void)handler;
     }
+
+    // D5d-1: register the handler for IME text composition. The window calls it
+    // when a composition event arrives (Wayland: zwp_text_input_v3.preedit_string
+    // / commit_string; a test fake: a queued event). NON-PURE with a no-op
+    // default — the same pattern; a window with no text-input support simply never
+    // calls the handler.
+    virtual void set_text_input_handler(
+            std::function<void(const TextInputEvent&)> handler) {
+        (void)handler;
+    }
 };
 
 } // namespace diesel

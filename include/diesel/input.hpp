@@ -1,6 +1,8 @@
 #ifndef DIESEL_INPUT_HPP
 #define DIESEL_INPUT_HPP
 
+#include <string>
+
 namespace diesel {
 
 // D5b: backend-agnostic INPUT events. The Window seam carries these; no
@@ -29,6 +31,19 @@ struct PointerEvent {
     float y;
     int button;
     bool pressed;
+};
+
+// A text-composition event (D5d-1): one update from an Input Method Editor. The
+// Wayland text-input protocol (zwp_text_input_v3) delivers a PREEDIT (the
+// composition in progress — e.g. the pinyin being typed, shown underlined) and/or
+// a COMMIT (the finalized text the IME produced — e.g. the hanzi). `preedit` is
+// the current composition (empty when there is none); `committed` is the text to
+// insert (empty when this update committed nothing). Diesel's own type — no
+// protocol type crosses the seam (the same law as KeyEvent/PointerEvent). The
+// real binding is D5d-2; routing to the focused component is D5d-3.
+struct TextInputEvent {
+    std::string preedit;
+    std::string committed;
 };
 
 } // namespace diesel
