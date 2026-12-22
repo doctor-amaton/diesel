@@ -86,6 +86,15 @@ public:
     virtual void set_key_handler(std::function<void(const KeyEvent&)> handler) {
         (void)handler;
     }
+
+    // D5b-2: register the handler for pointer input (button press/release,
+    // with window-space position for hit-testing). The window calls it when a
+    // pointer event arrives (Wayland: wl_pointer.button; Win32: WM_*BUTTON).
+    // NON-PURE with a no-op default — the same pattern as set_key_handler.
+    virtual void set_pointer_handler(
+            std::function<void(const PointerEvent&)> handler) {
+        (void)handler;
+    }
 };
 
 } // namespace diesel
