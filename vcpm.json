@@ -103,6 +103,11 @@
       "type": "test",
       "src": ["tests/test_d4_dirty.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_anim": {
+      "type": "test",
+      "src": ["tests/test_d4_anim.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

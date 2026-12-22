@@ -15,7 +15,7 @@
 namespace diesel {
 namespace {
 
-void draw_layer(const Component& component, SkCanvas& canvas) {
+void draw_layer(const Component& component, SkCanvas& canvas, float time) {
     const float x = component.x();
     const float y = component.y();
     const float w = component.width();
@@ -45,11 +45,22 @@ void draw_layer(const Component& component, SkCanvas& canvas) {
     // D2c: if the layer carries an SkSL effect, compile it at runtime and bind
     // it as the paint shader — effects are data, not baked C++. (Compiled
     // per-draw for D2c; caching lands when a frame loop demands it.)
+    //
+    // D4: the shader clock. If the effect declares `uniform float u_time`, bind
+    // the frame's time into it via SkRuntimeEffectBuilder — the effect then
+    // animates on its OWN clock, independent of the dirty/event-driven logic
+    // re-render. findUniform guards the bind: assigning to a missing uniform
+    // trips SkDEBUGFAIL (an abort in debug builds), so static effects (no
+    // u_time) skip the bind entirely and render exactly as before.
     if (!component.effect().empty()) {
         const auto result =
             SkRuntimeEffect::MakeForShader(SkString(component.effect().c_str()));
         if (result.effect) {
-            paint.setShader(result.effect->makeShader(nullptr, nullptr, 0));
+            SkRuntimeEffectBuilder builder(result.effect);
+            if (result.effect->findUniform("u_time")) {
+                builder.uniform("u_time") = time;
+            }
+            paint.setShader(builder.makeShader());
         } else {
             std::fprintf(stderr, "SkSL compile error: %s\n",
                          result.errorText.c_str());
@@ -67,7 +78,7 @@ void draw_layer(const Component& component, SkCanvas& canvas) {
                   return lhs->z() < rhs->z();
               });
     for (const auto& kid : kids) {
-        draw_layer(*kid, canvas);
+        draw_layer(*kid, canvas, time);
     }
 
     canvas.restore();
@@ -75,8 +86,8 @@ void draw_layer(const Component& component, SkCanvas& canvas) {
 
 } // namespace
 
-void Compositor::render(const Component& root, SkCanvas& canvas) {
-    draw_layer(root, canvas);
+void Compositor::render(const Component& root, SkCanvas& canvas, float time) {
+    draw_layer(root, canvas, time);
 }
 
 } // namespace diesel
