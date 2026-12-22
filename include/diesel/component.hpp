@@ -10,6 +10,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -122,6 +123,30 @@ public:
         return text_input_handler_;
     }
 
+    // D5e-1: ARIA-style ACCESSIBILITY semantics. `role` is the ARIA role
+    // spelling ("button", "textbox", "list", "listitem", "text", ...); empty =
+    // none. `label` is the accessible name. States are ARIA-style NAMED
+    // BOOLEAN properties ("editable", "multiline", "checked", "selected",
+    // "disabled", ...); an unset state reads false (the lookup is total).
+    // Accessibility metadata is NOT paint: the setters do NOT mark dirty. The
+    // platform bridge (D5e-3: AT-SPI on Linux) consumes these; the engine
+    // itself never interprets them (no product knowledge — the ARIA vocabulary
+    // is the wire format, not an enum to police).
+    void set_role(const std::string& role) { role_ = role; }
+    const std::string& role() const { return role_; }
+
+    void set_label(const std::string& label) { label_ = label; }
+    const std::string& label() const { return label_; }
+
+    void set_state(const std::string& name, bool value) {
+        states_[name] = value;
+    }
+    bool state(const std::string& name) const {
+        auto it = states_.find(name);
+        return it != states_.end() && it->second;
+    }
+    const std::map<std::string, bool>& states() const { return states_; }
+
     // D5c-2: whether this component can take keyboard focus. Focus traversal
     // (focus_next/focus_previous) walks the FOCUSABLE components in document
     // order; a non-focusable component is skipped. Default false — only
@@ -231,6 +256,12 @@ private:
     std::function<void(const KeyEvent&)> key_handler_;         // D5c-1 input
     std::function<void(const TextInputEvent&)>
         text_input_handler_; // D5d-3 input
+
+    // D5e-1: ARIA-style accessibility semantics (the platform bridge consumes
+    // these; the engine never interprets them).
+    std::string role_;
+    std::string label_;
+    std::map<std::string, bool> states_;
 };
 
 } // namespace diesel

@@ -248,6 +248,11 @@
       "type": "test",
       "src": ["tests/test_d5d_route.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5e_aria": {
+      "type": "test",
+      "src": ["tests/test_d5e_aria.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
