@@ -101,4 +101,22 @@ Rect Component::painted_bounds() const {
     return Rect::make_xywh(min_x, min_y, max_x - min_x, max_y - min_y);
 }
 
+// D5e-2: this component's accessibility snapshot — its ARIA semantics plus
+// its children's, recursively, in DOCUMENT order (the add_child-at-the-end
+// invariant). A VALUE copy: the bridge reads a consistent picture, and later
+// tree mutations do not disturb a snapshot already taken.
+AccessibleNode Component::accessible_node() const {
+    AccessibleNode node;
+    node.role = role_;
+    node.label = label_;
+    node.states = states_;
+    node.children.reserve(children_.size());
+    for (const auto& child : children_) {
+        if (child) {
+            node.children.push_back(child->accessible_node());
+        }
+    }
+    return node;
+}
+
 } // namespace diesel

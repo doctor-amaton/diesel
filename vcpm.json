@@ -253,6 +253,11 @@
       "type": "test",
       "src": ["tests/test_d5e_aria.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5e_snapshot": {
+      "type": "test",
+      "src": ["tests/test_d5e_snapshot.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

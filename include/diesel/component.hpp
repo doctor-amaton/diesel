@@ -3,6 +3,7 @@
 
 #include <yoga/Yoga.h>
 
+#include <diesel/accessibility.hpp>
 #include <diesel/input.hpp>
 #include <diesel/rect.hpp>
 #include <diesel/signal.hpp>
@@ -146,6 +147,13 @@ public:
         return it != states_.end() && it->second;
     }
     const std::map<std::string, bool>& states() const { return states_; }
+
+    // D5e-2: this component's ACCESSIBILITY SNAPSHOT — its ARIA semantics
+    // (D5e-1) plus its children's, recursively, in DOCUMENT order. A VALUE
+    // copy: mutating the tree afterwards does not disturb a taken snapshot.
+    // The platform bridge (D5e-3: AT-SPI on Linux) consumes this; the engine
+    // never interprets it.
+    AccessibleNode accessible_node() const;
 
     // D5c-2: whether this component can take keyboard focus. Focus traversal
     // (focus_next/focus_previous) walks the FOCUSABLE components in document
