@@ -47,6 +47,11 @@ public:
     void push_layer(const Rect& bounds, const Transform& xform) override;
     void paint_layer(const Rect& bounds, uint32_t argb,
                      const std::string& effect, float time) override;
+    // D5a: draw the layer's text label — SkFont + SkTextBlob, centered in the
+    // layer's bounds. Skia's glyph path lives HERE (the backend-specific half);
+    // the seam carries only the text string + color.
+    void paint_text(const Rect& bounds, const std::string& text,
+                    uint32_t argb, float time) override;
     void pop_layer() override;
 
 private:

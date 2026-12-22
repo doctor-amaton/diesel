@@ -13,13 +13,18 @@
 #include "include/core/SkBlendMode.h"
 #include "include/core/SkCanvas.h"
 #include "include/core/SkColor.h"
+#include "include/core/SkFont.h"
+#include "include/core/SkFontMgr.h"
+#include "include/core/SkFontStyle.h"
 #include "include/core/SkImageInfo.h"
 #include "include/core/SkMatrix.h"
 #include "include/core/SkPaint.h"
 #include "include/core/SkRect.h"
 #include "include/core/SkString.h"
 #include "include/core/SkSurface.h"
+#include "include/core/SkTextBlob.h"
 #include "include/effects/SkRuntimeEffect.h"
+#include "include/ports/SkFontMgr_directory.h"
 
 #include <cstdio>
 #include <utility>
@@ -30,6 +35,40 @@ namespace {
 // The shared, stateless compositing pass (the agnostic walk). One instance
 // serves all renders; the paint state lives in the tree + the painter.
 Compositor compositor;
+
+// D5a: the text typeface, built ONCE and cached. Skia m148 REMOVED
+// SkFontMgr::RefDefault(), and a default-constructed SkFont's typeface resolves
+// to an EMPTY fallback (no glyphs — the blob comes back with zero bounds), so
+// diesel must build a real one: PROBE standard font directories at runtime (never
+// a single hardcoded path), create a directory-scanning font manager, and match
+// its first family. The font manager is cached ALONGSIDE the typeface so the
+// typeface's backing data stays alive. Null = no font found (text silently
+// absent — an honest degradation, not a crash).
+sk_sp<SkTypeface> text_typeface() {
+    static sk_sp<SkFontMgr> manager; // kept alive with the typeface
+    static sk_sp<SkTypeface> cached = []() -> sk_sp<SkTypeface> {
+        const char* dirs[] = {
+            "/usr/share/fonts",
+            "/usr/local/share/fonts",
+        };
+        for (const char* dir : dirs) {
+            sk_sp<SkFontMgr> fmg = SkFontMgr_New_Custom_Directory(dir);
+            if (!fmg || fmg->countFamilies() <= 0) {
+                continue;
+            }
+            SkString family;
+            fmg->getFamilyName(0, &family);
+            sk_sp<SkTypeface> tf =
+                fmg->matchFamilyStyle(family.c_str(), SkFontStyle::Normal());
+            if (tf) {
+                manager = std::move(fmg); // the typeface outlives this scope
+                return tf;
+            }
+        }
+        return nullptr;
+    }();
+    return cached;
+}
 
 } // namespace
 
@@ -129,6 +168,47 @@ void SkiaLayerPainter::paint_layer(const Rect& bounds, uint32_t argb,
     }
 
     canvas_.drawRect(rect, paint);
+}
+
+// D5a: draw the layer's text label — SkFont + SkTextBlob, centered in the
+// layer's bounds. The font SIZE scales to the layer's height (a sane default
+// for the foundation rung; an explicit text_size property lands when a test
+// demands it). Centering: measure the glyph run for the horizontal offset, and
+// use the font metrics (ascent/descent) so the text's VISUAL center — not its
+// baseline — lands on the bounds' center. The glyphs are Skia's business; the
+// seam handed us only a string + a color.
+void SkiaLayerPainter::paint_text(const Rect& bounds, const std::string& text,
+                                  uint32_t argb, float time) {
+    (void)time; // text does not animate on the shader clock (yet)
+    if (text.empty()) {
+        return;
+    }
+    SkFont font;
+    if (sk_sp<SkTypeface> tf = text_typeface()) {
+        font.setTypeface(tf);
+    }
+    font.setSize(bounds.height() * 0.6f);
+
+    sk_sp<SkTextBlob> blob =
+        SkTextBlob::MakeFromText(text.c_str(), text.size(), font);
+    if (!blob) {
+        return;
+    }
+
+    // Center the glyph run's BOUNDS — not its baseline — on the layer's center.
+    // The blob's bounds are relative to the draw origin, so shifting the origin
+    // by the bounds' midpoint lands the glyph box exactly centered. (No font
+    // metrics needed: the blob knows its own extent.)
+    const SkRect gb = blob->bounds();
+    const float cx = bounds.x() + bounds.width() / 2.0f;
+    const float cy = bounds.y() + bounds.height() / 2.0f;
+    const float x = cx - (gb.left() + gb.right()) / 2.0f;
+    const float y = cy - (gb.top() + gb.bottom()) / 2.0f;
+
+    SkPaint paint;
+    paint.setColor(SkColorSetARGB((argb >> 24) & 0xFF, (argb >> 16) & 0xFF,
+                                  (argb >> 8) & 0xFF, argb & 0xFF));
+    canvas_.drawTextBlob(blob, x, y, paint);
 }
 
 void SkiaLayerPainter::pop_layer() {

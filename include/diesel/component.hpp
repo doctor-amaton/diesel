@@ -67,6 +67,20 @@ public:
     void set_color(uint32_t argb) { color_ = argb; dirty_ = true; }
     uint32_t color() const { return color_; }
 
+    // D5a: the component's TEXT label (empty = no text). Painted by the backend
+    // (SkiaLayerPainter draws it via SkFont/SkTextBlob); the string itself is
+    // backend-agnostic data, so it crosses the LayerPainter seam cleanly. This
+    // is the foundation every labeled Carb component (button, text input, list)
+    // sits on. A setter marks dirty — text is a paint-affecting property.
+    void set_text(const std::string& text) { text_ = text; dirty_ = true; }
+    const std::string& text() const { return text_; }
+
+    /// The text's paint color (0xAARRGGBB). Defaults to opaque BLACK so text is
+    /// visible against the default white backdrop; a component library sets it
+    /// explicitly per component. Marked dirty on change (it affects paint).
+    void set_text_color(uint32_t argb) { text_color_ = argb; dirty_ = true; }
+    uint32_t text_color() const { return text_color_; }
+
     /// Take this component out of Yoga's flow and pin it at (x, y) — the
     /// compositor's tool for overlapping layers.
     void set_absolute_position(float x, float y);
@@ -157,7 +171,9 @@ private:
     std::vector<std::shared_ptr<Component>> children_;
     std::weak_ptr<Component> parent_;
     float z_{0.0f};
-    uint32_t color_{0xFFFFFFFFu}; // opaque white until a paint is set
+    uint32_t color_{0xFFFFFFFFu};   // opaque white until a paint is set
+    std::string text_;              // D5a: empty = no text label
+    uint32_t text_color_{0xFF000000u}; // D5a: black text, visible on white
     Transform transform_;         // identity until a transform is set
     std::string effect_;          // empty SkSL = no runtime effect
     bool dirty_{true};            // fresh = needs its first render

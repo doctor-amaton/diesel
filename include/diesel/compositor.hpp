@@ -48,6 +48,21 @@ public:
     virtual void paint_layer(const Rect& bounds, uint32_t argb,
                              const std::string& effect, float time) = 0;
 
+    // D5a: paint a layer's TEXT label in `argb`, centered in `bounds`. The text
+    // is backend-agnostic DATA (a string) crossing the seam; each backend renders
+    // it its own way (Skia: SkFont/SkTextBlob; deko3d: its own glyph path).
+    // NON-PURE with a default NO-OP — a backend with no text support simply
+    // doesn't override it (text silently absent, never a link error), and the
+    // Compositor only calls this when the component actually carries text. The
+    // recording painter in test_d4_painter stays untouched.
+    virtual void paint_text(const Rect& bounds, const std::string& text,
+                            uint32_t argb, float time) {
+        (void)bounds;
+        (void)text;
+        (void)argb;
+        (void)time;
+    }
+
     // Leave the layer, undoing push_layer's transform/save state.
     virtual void pop_layer() = 0;
 };

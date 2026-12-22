@@ -198,6 +198,11 @@
       "type": "test",
       "src": ["tests/test_d4_nested_coords.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5_text": {
+      "type": "test",
+      "src": ["tests/test_d5_text.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

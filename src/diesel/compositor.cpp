@@ -50,6 +50,14 @@ void draw_layer(const Component& component, LayerPainter& painter, float time,
     // before pop_layer inherit it (the painter owns the transform/clip state).
     painter.push_layer(bounds, component.transform());
     painter.paint_layer(bounds, component.color(), component.effect(), time);
+    // D5a: paint the layer's text label (if any) ON TOP of its background and
+    // UNDER its children — the text is backend-agnostic data; the painter owns
+    // the glyphs. The compositor only calls this when text is present, so a
+    // no-op painter (no text support) is never even invoked.
+    if (!component.text().empty()) {
+        painter.paint_text(bounds, component.text(), component.text_color(),
+                           time);
+    }
 
     // Children sorted by z, back-to-front: higher z on top. Document order is
     // NOT the paint order — that is the whole point of a compositor.
