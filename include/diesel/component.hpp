@@ -108,6 +108,20 @@ public:
         return key_handler_;
     }
 
+    // D5d-3: the TEXT-COMPOSITION input handler. The App routes IME composition
+    // events to the FOCUSED component and invokes this on it — this is how a
+    // Carb text input learns what the IME is composing (preedit) or finalized
+    // (committed). Empty = the component does not handle composition (the event
+    // is routed but ignored). Like set_on_key: imperative input, not a prop
+    // subscription.
+    void set_on_text_input(
+            std::function<void(const TextInputEvent&)> handler) {
+        text_input_handler_ = std::move(handler);
+    }
+    const std::function<void(const TextInputEvent&)>& on_text_input() const {
+        return text_input_handler_;
+    }
+
     // D5c-2: whether this component can take keyboard focus. Focus traversal
     // (focus_next/focus_previous) walks the FOCUSABLE components in document
     // order; a non-focusable component is skipped. Default false — only
@@ -215,6 +229,8 @@ private:
     bool focusable_{false};       // D5c-2: can take keyboard focus
     std::function<void(const PointerEvent&)> pointer_handler_; // D5b-4 input
     std::function<void(const KeyEvent&)> key_handler_;         // D5c-1 input
+    std::function<void(const TextInputEvent&)>
+        text_input_handler_; // D5d-3 input
 };
 
 } // namespace diesel

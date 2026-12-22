@@ -429,8 +429,9 @@ static const struct wl_seat_listener kSeatListener = {
 // Enable + commit — the protocol requires an enable on every focus change, and
 // the request resets all prior state. We do NOT set_surrounding_text yet: the
 // protocol says a client UNAWARE of the text around the cursor must not issue
-// the request (signalling lack of support); D5d-3 routes composition to the
-// focused component and will supply the surrounding text then.
+// the request (signalling lack of support). D5d-3 routes composition to the
+// focused component; the surrounding-text supply lands with the text-input
+// component's cursor state (D5i) — a test will demand it there, not before.
 static void text_input_enter(void* data, zwp_text_input_v3* text_input,
                              wl_surface* surface) {
     (void)data;

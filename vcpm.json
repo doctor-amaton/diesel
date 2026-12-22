@@ -243,6 +243,11 @@
       "type": "test",
       "src": ["tests/test_d5d_ime_wayland.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d5d_route": {
+      "type": "test",
+      "src": ["tests/test_d5d_route.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {

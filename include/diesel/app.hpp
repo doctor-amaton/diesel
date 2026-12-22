@@ -149,6 +149,12 @@ private:
     // Tab-indexing / traversal is D5c-2; this just delivers to focused_.
     void dispatch_key(const KeyEvent& event);
 
+    // D5d-3: dispatch an IME COMPOSITION event — route it to the FOCUSED
+    // component (its set_on_text_input handler). Registered as the window's
+    // text-input handler in run(). The dispatch_key pattern, applied to text
+    // composition: preedit + committed travel together in one TextInputEvent.
+    void dispatch_text_input(const TextInputEvent& event);
+
     // D5c-1: the component currently holding keyboard focus (null = none).
     std::shared_ptr<Component> focused_;
 

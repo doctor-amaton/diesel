@@ -231,6 +231,16 @@ void App::dispatch_key(const KeyEvent& event) {
     }
 }
 
+// D5d-3: route an IME composition event to the FOCUSED component's handler.
+// With no focus, the event is dropped (nothing owns it yet) — the dispatch_key
+// contract, applied to text composition. What the component DOES with the
+// event (insert committed text, show the preedit) is the component's business.
+void App::dispatch_text_input(const TextInputEvent& event) {
+    if (focused_ && focused_->on_text_input()) {
+        focused_->on_text_input()(event);
+    }
+}
+
 // D5c-2: move focus to the NEXT focusable component in document order, wrapping
 // from the last back to the first. With nothing focused, take the first.
 void App::focus_next() {
@@ -386,6 +396,14 @@ void App::run() {
     // the App routes it to the focused component.
     window_->set_key_handler([this](const KeyEvent& event) {
         dispatch_key(event);
+    });
+
+    // D5d-3: wire the window's IME composition events into the App's dispatch.
+    // The handler fires when the window delivers a composition event (Wayland:
+    // zwp_text_input_v3.preedit_string/commit_string); the App routes it to the
+    // focused component.
+    window_->set_text_input_handler([this](const TextInputEvent& event) {
+        dispatch_text_input(event);
     });
 
     // D4: the shader clock starts now; render_frame computes elapsed time from
