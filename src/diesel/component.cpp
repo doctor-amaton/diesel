@@ -67,4 +67,38 @@ void Component::set_absolute_position(float x, float y) {
     dirty_ = true;
 }
 
+// D4p-1: the painted extent = the bounding box of the layout rect after the
+// transform is applied around the layer's CENTER (the painter's center-pivot
+// model). Each corner P maps to P' = center + M*(P - center), where M is the
+// transform's linear part [a c; b d]; the extent is the min/max of the four
+// mapped corners. Identity transform -> the layout bounds unchanged.
+Rect Component::painted_bounds() const {
+    const Rect bounds = Rect::make_xywh(x(), y(), width(), height());
+    if (transform_.is_identity()) {
+        return bounds;
+    }
+    const float cx = x() + width() * 0.5f;
+    const float cy = y() + height() * 0.5f;
+    const float xs[2] = {x(), bounds.right()};
+    const float ys[2] = {y(), bounds.bottom()};
+    float min_x = xs[0];
+    float max_x = xs[0];
+    float min_y = ys[0];
+    float max_y = ys[0];
+    for (int i = 0; i < 2; ++i) {
+        for (int j = 0; j < 2; ++j) {
+            const float dx = xs[i] - cx;
+            const float dy = ys[j] - cy;
+            // P' = center + M * (P - center); M is the linear part [a c; b d].
+            const float px = cx + transform_.a() * dx + transform_.c() * dy;
+            const float py = cy + transform_.b() * dx + transform_.d() * dy;
+            if (px < min_x) min_x = px;
+            if (px > max_x) max_x = px;
+            if (py < min_y) min_y = py;
+            if (py > max_y) max_y = py;
+        }
+    }
+    return Rect::make_xywh(min_x, min_y, max_x - min_x, max_y - min_y);
+}
+
 } // namespace diesel

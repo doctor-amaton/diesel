@@ -23,11 +23,12 @@ void draw_layer(const Component& component, LayerPainter& painter, float time,
                                         component.width(), component.height());
 
     // D4l: when a damage region is set, SKIP layers that do not intersect it —
-    // their pixels are retained on the persistent surface. The layer's layout
-    // bounds are the damage test. (A transformed layer can paint past its
-    // layout bounds; that interaction is a known limitation, refined when
-    // transforms meet damage tracking.)
-    if (damage && !bounds.intersects(*damage)) {
+    // their pixels are retained on the persistent surface. D4p-1: the damage
+    // test uses the layer's TRANSFORMED extent (painted_bounds), not its layout
+    // bounds — a rotated layer paints past its layout bounds, so it must not be
+    // skipped when its transformed extent intersects the damage region (the
+    // region the App computes is also the transformed extent, so the two agree).
+    if (damage && !component.painted_bounds().intersects(*damage)) {
         return;
     }
 

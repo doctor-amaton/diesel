@@ -3,6 +3,7 @@
 
 #include <yoga/Yoga.h>
 
+#include <diesel/rect.hpp>
 #include <diesel/signal.hpp>
 #include <diesel/transform.hpp>
 
@@ -80,6 +81,16 @@ public:
         dirty_ = true;
     }
     const Transform& transform() const { return transform_; }
+
+    // D4p-1: the layer's PAINTED extent — the bounding box of its layout rect
+    // after the transform is applied around its center (the painter's center-
+    // pivot model: translate(center) -> concat(M) -> translate(-center)). For an
+    // identity transform this equals the layout bounds; a rotated/skewed layer
+    // paints PAST them, so the damage region must cover THIS, not the layout
+    // bounds. The App's damage region (compute_damage) and the compositor's
+    // damage-skip test both read it, so the retained model repaints exactly what
+    // a transform paints (the D4l known limitation, closed).
+    Rect painted_bounds() const;
 
     // D2c (compositor): a per-layer SkSL shader source. Effects are DATA —
     // an editable, hot-reloadable string the compositor compiles at draw time

@@ -59,14 +59,14 @@ void clear_dirty_tree(Component& component) {
 
 // D4l: the damage region = the union of the DIRTY / ANIMATING components'
 // rects. This is the only region the backend redraws; everything else is
-// RETAINED on the persistent surface. (Layout bounds are the region — a
-// transformed layer can paint past them, a known limitation refined when
-// transforms meet damage tracking.)
+// RETAINED on the persistent surface. D4p-1: the region uses each layer's
+// TRANSFORMED extent (painted_bounds), not its layout bounds — a rotated layer
+// paints past its layout bounds, and the damage region must cover what it
+// actually paints (the D4l known limitation, now closed).
 Rect compute_damage(const Component& component) {
     Rect damage; // empty
     if (component.is_dirty() || component.is_animating()) {
-        damage = Rect::make_xywh(component.x(), component.y(),
-                                 component.width(), component.height());
+        damage = component.painted_bounds();
     }
     for (const auto& child : component.children()) {
         damage = damage.united_with(compute_damage(*child));

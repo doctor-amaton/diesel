@@ -188,6 +188,11 @@
       "type": "test",
       "src": ["tests/test_d4_idlewake.cpp"],
       "deps": ["diesel"]
+    },
+    "test_d4_transform_damage": {
+      "type": "test",
+      "src": ["tests/test_d4_transform_damage.cpp"],
+      "deps": ["diesel"]
     }
   },
   "scripts": {
