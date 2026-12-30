@@ -1,3 +1,12 @@
+#if !defined(__linux__)
+#include <cstdio>
+
+int main() {
+    std::printf("test_d4_window: SKIP (not Linux — Wayland backend)\n");
+    return 0;
+}
+
+#else
 // D4 — the first real display: a hand-rolled Wayland window presents the
 // compositor's offscreen buffer. Transparency is ASSERTED, not assumed: the
 // layer is semi-transparent (alpha 0x80), the buffer format is ARGB8888
@@ -125,3 +134,4 @@ int main() {
     }
     return failures == 0 ? 0 : 1;
 }
+#endif

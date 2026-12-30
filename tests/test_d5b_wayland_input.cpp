@@ -1,3 +1,12 @@
+#if !defined(__linux__)
+#include <cstdio>
+
+int main() {
+    std::printf("test_d5b_wayland_input: SKIP (not Linux — Wayland backend)\n");
+    return 0;
+}
+
+#else
 // D5b-3 — the REAL Wayland input binding: wl_seat -> wl_keyboard + wl_pointer.
 // D5b-1/D5b-2 pinned the backend-agnostic seam with a FAKE window; this rung
 // wires the real compositor's seat into that seam. Until now WaylandWindow
@@ -63,3 +72,4 @@ int main() {
     }
     return failures == 0 ? 0 : 1;
 }
+#endif

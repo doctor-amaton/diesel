@@ -1,3 +1,12 @@
+#if !defined(__linux__)
+#include <cstdio>
+
+int main() {
+    std::printf("test_d4_app_wayland: SKIP (not Linux — Wayland backend)\n");
+    return 0;
+}
+
+#else
 // D4 — the real integration: a LIVE WaylandWindow driven by diesel::App's
 // frame loop. This is the milestone's literal proof — "WaylandWindow into
 // diesel::App" — not a fake. It needs a compositor, so it skips honestly when
@@ -62,3 +71,4 @@ int main() {
     }
     return failures == 0 ? 0 : 1;
 }
+#endif

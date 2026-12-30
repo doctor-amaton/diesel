@@ -1,3 +1,12 @@
+#if !defined(__linux__)
+#include <cstdio>
+
+int main() {
+    std::printf("test_d5d_ime_wayland: SKIP (not Linux — Wayland backend)\n");
+    return 0;
+}
+
+#else
 // D5d-2 — the REAL Wayland IME binding: zwp_text_input_manager_v3 ->
 // zwp_text_input_v3. D5d-1 pinned the backend-agnostic seam with a FAKE
 // window; this rung wires the compositor's text-input manager into that seam.
@@ -75,3 +84,4 @@ int main() {
     }
     return failures == 0 ? 0 : 1;
 }
+#endif

@@ -1,3 +1,12 @@
+#if !defined(__linux__)
+#include <cstdio>
+
+int main() {
+    std::printf("test_d5h_dpi_wayland: SKIP (not Linux — Wayland backend)\n");
+    return 0;
+}
+
+#else
 // D5h-4 — the LIVE proof of the fractional-scale viewport: the resize-loop fix.
 //
 // The App renders at PHYSICAL resolution (logical x pixel_ratio). Without the
@@ -85,3 +94,4 @@ int main() {
     }
     return failures == 0 ? 0 : 1;
 }
+#endif

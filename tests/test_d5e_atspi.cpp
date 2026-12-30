@@ -1,3 +1,12 @@
+#if !defined(__linux__)
+#include <cstdio>
+
+int main() {
+    std::printf("test_d5e_atspi: SKIP (not Linux — AT-SPI is the Linux a11y bus)\n");
+    return 0;
+}
+
+#else
 // D5e-3 — the AT-SPI BRIDGE: a component tree's ARIA semantics exposed to the
 // Linux accessibility bus. The live rung of D5e: register with the running
 // a11y bus via the org.a11y.atspi.Socket.Embed handshake, then QUERY the
@@ -349,3 +358,4 @@ int main() {
     }
     return failures == 0 ? 0 : 1;
 }
+#endif

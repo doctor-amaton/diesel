@@ -29,16 +29,44 @@
         "sharpyuv", "expat", "fontconfig",
         "brotlidec", "brotlicommon", "brotlienc", "bz2", "z", "uuid"
       ]
-    },
-    "wayland-client": "*",
-    "dbus-1": "*"
+    }
   },
   "targets": {
     "diesel": {
       "type": "lib",
-      "src": ["src/diesel/**/*.cpp", "src/diesel/wayland/xdg-shell.c", "src/diesel/wayland/fractional-scale-v1.c", "src/diesel/wayland/text-input-unstable-v3.c", "src/diesel/wayland/viewporter.c"],
+      "src": ["src/diesel/*.cpp", "src/diesel/backends/skia/*.cpp"],
       "includeDirs": ["include", ".dependencies/installed/x64-linux/include/skia", "src/diesel/wayland"],
-      "publicIncludeDirs": ["include", ".dependencies/installed/x64-linux/include/skia"]
+      "publicIncludeDirs": ["include", ".dependencies/installed/x64-linux/include/skia"],
+      "when": [
+        {
+          "os": ["linux"],
+          "src": [
+            "src/diesel/wayland/window.cpp",
+            "src/diesel/wayland/xdg-shell.c",
+            "src/diesel/wayland/fractional-scale-v1.c",
+            "src/diesel/wayland/text-input-unstable-v3.c",
+            "src/diesel/wayland/viewporter.c",
+            "src/diesel/at_spi/bridge.cpp"
+          ],
+          "deps": { "wayland-client": "*", "dbus-1": "*" }
+        },
+        {
+          "os": ["darwin", "macos"],
+          "src": ["src/diesel/macos/window.mm"]
+        }
+      ]
+    },
+    "test_m1_window_macos": {
+      "type": "test",
+      "src": ["tests/test_m1_window_macos.cpp"],
+      "includeDirs": ["include"],
+      "when": [
+        {
+          "os": ["darwin", "macos"],
+          "src": ["src/diesel/macos/window.mm"],
+          "frameworks": ["AppKit", "CoreGraphics", "QuartzCore", "CoreFoundation"]
+        }
+      ]
     },
     "test_d0_bootstrap": {
       "type": "test",
